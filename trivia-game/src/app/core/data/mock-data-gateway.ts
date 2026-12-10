@@ -9,6 +9,7 @@ import {
   pickRoomCode,
   toPlayableGame,
 } from '../domain/game-rules';
+import { checkListName, checkParticipant, MAX_LIST_SIZE } from '../domain/participant-input';
 import {
   AddQuestionResult,
   AuthResult,
@@ -225,10 +226,11 @@ export class MockDataGateway extends DataGateway {
 
   async createParticipantList(name: string): Promise<ParticipantListResult> {
     if (!this.session) return { ok: false, error: 'not-signed-in' };
-    if (!name.trim()) return { ok: false, error: 'list-name-required' };
+    const checked = checkListName(name);
+    if (!checked.ok) return checked;
     const list = {
       id: crypto.randomUUID(),
-      name: name.trim(),
+      name: checked.value,
       participants: [],
       owner: this.session.email,
     };
@@ -250,6 +252,7 @@ export class MockDataGateway extends DataGateway {
     if (!checked.ok) return checked;
     if (list.participants.some((p) => p.phone === checked.value.phone))
       return { ok: false, error: 'duplicate-phone' };
+    if (list.participants.length >= MAX_LIST_SIZE) return { ok: false, error: 'list-full' };
     list.participants.push({ id: crypto.randomUUID(), ...checked.value });
     return { ok: true, list: toPublicList(list) };
   }
@@ -293,6 +296,7 @@ export class MockDataGateway extends DataGateway {
     for (const entry of entries) {
       const checked = checkParticipant(entry);
       if (!checked.ok || list.participants.some((p) => p.phone === checked.value.phone)) continue;
+      if (list.participants.length >= MAX_LIST_SIZE) break;
       list.participants.push({ id: crypto.randomUUID(), ...checked.value });
       added++;
     }
@@ -410,17 +414,6 @@ function ensureQuestionIds(game: OrganizerGame): void {
     seen.add(unique.id!);
     return unique;
   });
-}
-
-/** Trims the name and normalizes the phone, or says why the input is not acceptable. */
-function checkParticipant(
-  input: ParticipantInput,
-): { ok: true; value: ParticipantInput } | { ok: false; error: 'name-required' | 'invalid-phone' } {
-  const name = input.name.trim();
-  if (!name) return { ok: false, error: 'name-required' };
-  const phone = normalizePhone(input.phone);
-  if (!phone) return { ok: false, error: 'invalid-phone' };
-  return { ok: true, value: { name, phone } };
 }
 
 function toPublicList(list: ParticipantList & { owner: string }): ParticipantList {

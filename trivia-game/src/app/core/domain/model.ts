@@ -170,7 +170,10 @@ export type ParticipantListError =
   | 'not-signed-in'
   | 'not-found'
   | 'list-name-required'
+  | 'list-name-too-long'
+  | 'list-full'
   | 'name-required'
+  | 'name-too-long'
   | 'invalid-phone'
   | 'duplicate-phone';
 
@@ -178,7 +181,12 @@ export type ParticipantListResult =
   { ok: true; list: ParticipantList } | { ok: false; error: ParticipantListError };
 
 export type GameRosterError =
-  'not-signed-in' | 'not-found' | 'name-required' | 'invalid-phone' | 'duplicate-phone';
+  | 'not-signed-in'
+  | 'not-found'
+  | 'name-required'
+  | 'name-too-long'
+  | 'invalid-phone'
+  | 'duplicate-phone';
 export type GameRosterResult =
   { ok: true; game: OrganizerGame } | { ok: false; error: GameRosterError };
 

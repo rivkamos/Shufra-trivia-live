@@ -5,6 +5,7 @@ import { DatabaseModule } from './core/database/database.module';
 import { AuthModule } from './features/auth/auth.module';
 import { GamesModule } from './features/games/games.module';
 import { HealthModule } from './features/health/health.module';
+import { ParticipantListsModule } from './features/participant-lists/participant-lists.module';
 
 @Module({})
 export class AppModule {
@@ -17,6 +18,7 @@ export class AppModule {
         HealthModule,
         AuthModule,
         GamesModule,
+        ParticipantListsModule,
       ],
     };
   }

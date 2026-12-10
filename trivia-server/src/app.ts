@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import type { AppConfig } from './config/env';
+import { acceptLargeImports } from './features/participant-lists/api/import-body';
 
 /** Room for a question with its image; Express allows only 100kb unless told otherwise. */
 const MAX_JSON_BODY = '1mb';
@@ -20,5 +21,6 @@ export async function createApp(
   // The client's dev proxy forwards /api, so both share one origin.
   app.setGlobalPrefix('api', { exclude: ['health'] });
   app.enableShutdownHooks();
+  acceptLargeImports(app);
   return app;
 }
