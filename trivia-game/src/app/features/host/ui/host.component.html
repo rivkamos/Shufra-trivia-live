@@ -41,21 +41,25 @@
         <section class="grid2">
           <div class="card">
             <h2>מצטרפים עכשיו <span class="lime">{{ s.joined.length }}</span></h2>
-            @for (name of s.joined; track $index) {
-              <span class="chip">{{ name }}</span>
-            } @empty {
-              <p class="muted">ממתינים למצטרפים…</p>
-            }
+            <div class="scrolllist" tabindex="0" role="group" aria-label="המצטרפים">
+              @for (name of s.joined; track $index) {
+                <span class="chip">{{ name }}</span>
+              } @empty {
+                <p class="muted">ממתינים למצטרפים…</p>
+              }
+            </div>
           </div>
           <div class="card">
             <h2>רשימת המשתתפים</h2>
-            @for (p of s.roster; track p.phone) {
-              <div class="rosterrow" [class.here]="p.joined">
-                <span>{{ p.joined ? '✓' : '○' }}</span>
-                <b>{{ p.name }}</b>
-                <span class="muted" dir="ltr">{{ p.phone }}</span>
-              </div>
-            }
+            <div class="scrolllist" tabindex="0" role="group" aria-label="רשימת המשתתפים">
+              @for (p of s.roster; track p.phone) {
+                <div class="rosterrow" [class.here]="p.joined">
+                  <span>{{ p.joined ? '✓' : '○' }}</span>
+                  <b>{{ p.name }}</b>
+                  <span class="muted" dir="ltr">{{ p.phone }}</span>
+                </div>
+              }
+            </div>
           </div>
         </section>
       }
@@ -110,7 +114,7 @@
             <div class="ans" [class.ok]="$index === s.correctIndex"><i>{{ $index + 1 }}</i>{{ opt }}</div>
           }
         </div>
-        <div class="boardlist"><app-leaderboard [rows]="s.leaderboard" /></div>
+        <div class="boardlist"><app-leaderboard [rows]="s.leaderboard" [limit]="boardRows" /></div>
         @if (s.hasNext) {
           <div class="center"><button class="pillbtn" (click)="next()">לשאלה הבאה</button></div>
         } @else {
@@ -128,19 +132,28 @@
     @if (s.unknownCallers.length > 0) {
       <section class="card unknowns" aria-live="polite">
         <h2>מתקשרים לא מוכרים <span class="lime">{{ s.unknownCallers.length }}</span></h2>
-        @for (phone of s.unknownCallers; track phone) {
+        @for (phone of allUnknown() ? s.unknownCallers : s.unknownCallers.slice(0, unknownRows); track phone) {
           <div class="unknownrow">
             <span class="chip unknownchip">לא מוכר</span>
             <b dir="ltr">{{ phone }}</b>
             <span class="assignopts">
-              @for (p of unmatched(s); track p.phone) {
-                <button type="button" class="smallbtn" (click)="assign(phone, p.name, p.phone)">שייך ל{{ p.name }}@if (sharedName(s, p.name)) { <span dir="ltr">{{ p.phone }}</span>}</button>
+              @let options = candidates(phone);
+              @for (p of options.slice(0, assignButtons); track p.phone) {
+                <button type="button" class="smallbtn" (click)="assign(phone, p.name, p.phone)">שייך ל{{ p.name }}@if (sharedNames().has(p.name)) { <span dir="ltr">{{ p.phone }}</span>}</button>
               }
-              <input #typed class="nameinput" type="text" placeholder="או הקלידו שם" aria-label="שם לשיוך" />
+              @if (options.length > assignButtons) {
+                <span class="muted" data-more-options>ועוד {{ options.length - assignButtons }}, הקלידו שם לסינון</span>
+              }
+              <input #typed class="nameinput" type="text" placeholder="או הקלידו שם" aria-label="שם לשיוך" [value]="typedFor(phone)" (input)="filterBy(phone, typed.value)" />
               <button type="button" class="smallbtn" (click)="assign(phone, typed.value)">שייך</button>
               <button type="button" class="smallbtn ignorebtn" (click)="ignore(phone)">התעלם</button>
             </span>
           </div>
+        }
+        @if (s.unknownCallers.length > unknownRows) {
+          <button type="button" class="linkbtn" data-more-unknown [attr.aria-expanded]="allUnknown()" (click)="allUnknown.set(!allUnknown())">
+            {{ allUnknown() ? 'הצג רק את הראשונים' : 'ועוד ' + (s.unknownCallers.length - unknownRows) + ' ממתינים, הצג את כולם' }}
+          </button>
         }
       </section>
     }

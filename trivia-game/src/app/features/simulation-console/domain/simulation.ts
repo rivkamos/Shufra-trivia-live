@@ -31,7 +31,8 @@ export class Simulation {
   private readonly intake: PhoneIntake;
   private readonly clock: Clock;
   private readonly random: () => number;
-  private readonly list: SimulatedCaller[] = [];
+  /** Keyed by phone; keeps the order in which callers appeared. */
+  private readonly list = new Map<string, SimulatedCaller>();
   private readonly listeners = new Set<() => void>();
   private readonly unsubscribe: () => void;
   private cancels: (() => void)[] = [];
@@ -61,7 +62,7 @@ export class Simulation {
   }
 
   callers(): readonly SimulatedCaller[] {
-    return this.list.map((c) => ({ ...c }));
+    return Array.from(this.list.values(), (c) => ({ ...c }));
   }
 
   onChange(listener: () => void): () => void {
@@ -73,7 +74,7 @@ export class Simulation {
   addCaller(rawPhone: string): void {
     const phone = normalizePhone(rawPhone) ?? rawPhone.trim();
     if (!phone) return;
-    if (!this.list.some((c) => c.phone === phone)) this.list.push({ phone, status: 'calling' });
+    if (!this.list.has(phone)) this.list.set(phone, { phone, status: 'calling' });
     this.intake.call(rawPhone);
     this.notify();
   }
@@ -82,8 +83,8 @@ export class Simulation {
   press(rawPhone: string, digit: number): void {
     const phone = normalizePhone(rawPhone) ?? rawPhone.trim();
     if (!phone) return;
-    let caller = this.list.find((c) => c.phone === phone);
-    if (!caller) this.list.push((caller = { phone, status: 'calling' }));
+    let caller = this.list.get(phone);
+    if (!caller) this.list.set(phone, (caller = { phone, status: 'calling' }));
     caller.pressed = digit;
     caller.rejection = undefined; // cleared before sending: the host's refusal arrives during the call
     this.intake.press(rawPhone, digit);
@@ -93,7 +94,7 @@ export class Simulation {
   /** Every caller answers at a random moment within `seconds`, with a random key valid for the open question. */
   answerRandomly(seconds: number): void {
     const keys = this.state()?.question?.options.length ?? 4;
-    for (const caller of this.list) {
+    for (const caller of this.list.values()) {
       const delay = Math.round(this.random() * seconds * 1000);
       const digit = Math.floor(this.random() * keys) + 1;
       this.cancels.push(this.clock.setTimeout(() => this.press(caller.phone, digit), delay));
@@ -104,7 +105,7 @@ export class Simulation {
   pressRandomForKnown(): void {
     this.addKnownCallers();
     const keys = this.state()?.question?.options.length ?? 4;
-    for (const caller of this.list.filter((c) => c.status === 'known')) {
+    for (const caller of [...this.list.values()].filter((c) => c.status === 'known')) {
       this.press(caller.phone, Math.floor(this.random() * keys) + 1);
     }
   }
@@ -126,7 +127,7 @@ export class Simulation {
   }
 
   private update(phone: string, change: Partial<SimulatedCaller>): void {
-    const caller = this.list.find((c) => c.phone === phone);
+    const caller = this.list.get(phone);
     if (caller) Object.assign(caller, change);
     this.notify();
   }

@@ -16,6 +16,11 @@ import { Leaderboard } from '../../../shared/ui/leaderboard/leaderboard.componen
 import { QuestionVideoPlayer } from '../../../shared/ui/question-video-player/question-video-player.component';
 import { LiveEditor } from './live-editor.component';
 
+/** Rendering limits, so that a full 250-participant game keeps the screen usable. */
+const BOARD_ROWS = 10;
+const UNKNOWN_ROWS = 10;
+const ASSIGN_BUTTONS = 12;
+
 @Component({
   selector: 'app-host',
   imports: [Leaderboard, Countdown, RouterLink, QuestionVideoPlayer, LiveEditor],
@@ -36,6 +41,23 @@ export class Host implements OnDestroy {
     return this.core?.shownQuestionIds() ?? [];
   });
 
+  protected readonly boardRows = BOARD_ROWS;
+  protected readonly unknownRows = UNKNOWN_ROWS;
+  protected readonly assignButtons = ASSIGN_BUTTONS;
+  /** The host asked to see every waiting caller, not only the first few. */
+  protected readonly allUnknown = signal(false);
+  /** Roster entries not on the line yet: the one-click assignment targets for an unknown caller. */
+  private readonly unmatched = computed(() => this.state()?.roster.filter((p) => !p.joined) ?? []);
+  /** Names held by several roster entries: the name alone does not say which one is meant. */
+  protected readonly sharedNames = computed(() => {
+    const seen = new Set<string>();
+    const shared = new Set<string>();
+    for (const { name } of this.state()?.roster ?? []) (seen.has(name) ? shared : seen).add(name);
+    return shared;
+  });
+  /** What the host typed next to each unknown caller; it also narrows that caller's buttons. */
+  private readonly typed = signal<Readonly<Record<string, string>>>({});
+
   constructor() {
     const channel = inject(ANSWER_CHANNEL);
     const gateway = inject(DataGateway);
@@ -52,14 +74,25 @@ export class Host implements OnDestroy {
     });
   }
 
-  /** Roster entries not on the line yet: the one-click assignment targets for an unknown caller. */
-  protected unmatched(s: PublicState): RosterRow[] {
-    return s.roster.filter((p) => !p.joined);
+  protected filterBy(phone: string, text: string): void {
+    this.typed.update((all) => ({ ...all, [phone]: text }));
   }
 
-  /** True when the name alone does not say which roster entry is meant. */
-  protected sharedName(s: PublicState, name: string): boolean {
-    return s.roster.filter((p) => p.name === name).length > 1;
+  protected typedFor(phone: string): string {
+    return this.typed()[phone] ?? '';
+  }
+
+  /**
+   * The roster entries offered to this caller, exact name matches first; the template renders
+   * only the first few.
+   */
+  protected candidates(phone: string): RosterRow[] {
+    const text = this.typedFor(phone).trim().toLowerCase();
+    if (!text) return this.unmatched();
+    const exact = (p: RosterRow): number => Number(p.name.toLowerCase() === text);
+    return this.unmatched()
+      .filter((p) => p.name.toLowerCase().includes(text))
+      .sort((a, b) => exact(b) - exact(a));
   }
 
   protected assign(phone: string, name: string, rosterPhone?: string): void {

@@ -9,6 +9,9 @@ export const BASE_POINTS = 500;
 export const MAX_SPEED_BONUS = 500;
 export const DEFAULT_QUESTION_SECONDS = 20;
 
+/** The one collator for the Hebrew name order that breaks ties on the board. */
+const HEBREW_ORDER = new Intl.Collator('he');
+
 /** Injectable time source so the timer can be driven without real waiting. */
 export interface Clock {
   now(): number;
@@ -63,6 +66,9 @@ export class GameCore {
   private readonly assignedPhones = new Map<string, string>();
   /** The roster as it stands now; the host may change it while the game runs. */
   private readonly roster: RosterEntry[] = [];
+  /** Roster lookups, so that a join or keypress does not scan (and re-normalize) the whole roster. */
+  private readonly rosterByPhone = new Map<string, RosterEntry>();
+  private readonly rosterByName = new Map<string, RosterEntry[]>();
   /** Entries the host removed, so adding the same person back restores their id and score. */
   private readonly removed = new Map<string, RemovedEntry>();
   /** Typed browser name -> the player id it joined as, so a renamed participant keeps answering. */
@@ -93,6 +99,7 @@ export class GameCore {
       const phone = normalizePhone(p.phone) ?? p.phone;
       this.roster.push({ name: p.name, phone: p.phone, id: phone });
     }
+    this.indexRoster();
     this.unsubscribe = channel.subscribe((m) => this.handle(m));
   }
 
@@ -109,6 +116,7 @@ export class GameCore {
     const { game } = this;
     // Nothing is timed before answering opens.
     const timed = this.phase !== 'lobby' && this.phase !== 'preview';
+    const leaderboard = this.leaderboard();
     return {
       phase: this.phase,
       questionIndex: this.questionIndex,
@@ -138,12 +146,10 @@ export class GameCore {
       endsAt: timed ? this.endsAt : undefined,
       // A removed participant's answer is kept (it comes back with them) but not counted.
       answeredCount: [...this.answers.keys()].filter((id) => this.players.has(id)).length,
-      leaderboard: this.leaderboard(),
+      leaderboard,
       hasNext: this.hasNextQuestion(),
       winners:
-        this.phase === 'finished'
-          ? this.leaderboard().filter((r) => r.rank <= 3 && r.score > 0)
-          : [],
+        this.phase === 'finished' ? leaderboard.filter((r) => r.rank <= 3 && r.score > 0) : [],
     };
   }
 
@@ -247,6 +253,7 @@ export class GameCore {
     };
     this.removed.delete(phone);
     this.roster.push(entry);
+    this.indexRoster();
     if (restored?.joined) this.players.set(entry.id, name);
     this.recognise(entry, phone);
     for (const number of restored?.numbers ?? []) this.restoreNumber(entry, number);
@@ -266,6 +273,7 @@ export class GameCore {
     if (!this.hasHistory(entry.id)) {
       entry.id = this.existingPlayerFor(to, entry.name) ?? entry.id;
     }
+    this.indexRoster();
     if (this.players.has(entry.id)) this.players.set(entry.id, entry.name);
     this.recognise(entry, to);
     this.publish();
@@ -277,6 +285,7 @@ export class GameCore {
     const entry = phone ? this.entryByPhone(phone) : undefined;
     if (!phone || !entry) return;
     this.roster.splice(this.roster.indexOf(entry), 1);
+    this.indexRoster();
     const joined = this.players.delete(entry.id);
     const numbers = [...this.assignedPhones].filter(([, id]) => id === entry.id).map(([n]) => n);
     for (const number of numbers) this.assignedPhones.delete(number);
@@ -316,7 +325,11 @@ export class GameCore {
       if (!name) return;
       const id = this.idForName(name);
       this.typedNames.set(name, id);
-      this.players.set(id, this.roster.find((e) => e.id === id)?.name ?? name);
+      // A roster id here can only come from an entry bearing this name, or from an earlier binding.
+      const entry =
+        this.rosterByName.get(name)?.find((e) => e.id === id) ??
+        this.roster.find((e) => e.id === id);
+      this.players.set(id, entry?.name ?? name);
       this.publish();
     } else if (message.type === 'answer') {
       if (message.phone !== undefined) return this.answerByPhone(message.phone, message.option);
@@ -325,7 +338,20 @@ export class GameCore {
   }
 
   private entryByPhone(phone: string): RosterEntry | undefined {
-    return this.roster.find((p) => normalizePhone(p.phone) === phone);
+    return this.rosterByPhone.get(phone);
+  }
+
+  /** Call after any change to the roster's entries, names or phones. The first entry wins a number. */
+  private indexRoster(): void {
+    this.rosterByPhone.clear();
+    this.rosterByName.clear();
+    for (const entry of this.roster) {
+      const phone = normalizePhone(entry.phone);
+      if (phone && !this.rosterByPhone.has(phone)) this.rosterByPhone.set(phone, entry);
+      const namesakes = this.rosterByName.get(entry.name);
+      if (namesakes) namesakes.push(entry);
+      else this.rosterByName.set(entry.name, [entry]);
+    }
   }
 
   private hasHistory(id: string): boolean {
@@ -382,13 +408,17 @@ export class GameCore {
   }
 
   private idForName(name: string): string {
-    const entryIds = this.roster.filter((p) => p.name === name).map((p) => p.id);
+    const entryIds = (this.rosterByName.get(name) ?? []).map((p) => p.id);
     // The earlier binding holds while that player keeps the name, or no roster entry has taken it.
     const bound = this.typedNames.get(name);
     if (bound !== undefined && this.players.has(bound)) {
       if (this.players.get(bound) === name || entryIds.length === 0) return bound;
     }
-    const players = [...this.players].map(([id, joinedName]) => ({ id, name: joinedName }));
+    // The players are walked only for a name outside the roster, so don't copy them otherwise.
+    const players =
+      entryIds.length === 0
+        ? [...this.players].map(([id, joinedName]) => ({ id, name: joinedName }))
+        : [];
     return playerIdForName(name, entryIds, players);
   }
 
@@ -515,15 +545,13 @@ export class GameCore {
       name,
       score: this.totals.get(id) ?? 0,
     }));
-    scored.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name, 'he'));
+    scored.sort((a, b) => b.score - a.score || HEBREW_ORDER.compare(a.name, b.name));
     // Ties share a rank (1, 1, 3, ...); within a tie the order is by name, so it is deterministic.
-    return scored.map((row, i) => ({
-      rank:
-        i > 0 && scored[i - 1].score === row.score
-          ? scored.findIndex((r) => r.score === row.score) + 1
-          : i + 1,
-      ...row,
-    }));
+    let rank = 0;
+    return scored.map((row, i) => {
+      if (i === 0 || scored[i - 1].score !== row.score) rank = i + 1;
+      return { rank, ...row };
+    });
   }
 
   /** Adds this question's points to the totals, once, when answering ends. */
