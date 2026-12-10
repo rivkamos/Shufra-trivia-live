@@ -28,6 +28,12 @@ export abstract class DataGateway {
   abstract createGame(input: NewGameInput): Promise<CreateGameResult>;
   /** The signed-in organizer's games (empty when signed out). */
   abstract listGames(): Promise<OrganizerGame[]>;
+  /**
+   * Creates a new game from one of the organizer's games, to adapt to another audience: same
+   * questions with their settings and same call-in number; new room code and an empty roster.
+   * The two games share nothing afterwards.
+   */
+  abstract duplicateGame(gameId: string): Promise<CreateGameResult>;
   /** Validates and appends a question to one of the organizer's games. */
   abstract addQuestion(gameId: string, input: QuestionInput): Promise<AddQuestionResult>;
   /** Replaces the question at `index` after the same validation as addQuestion. */

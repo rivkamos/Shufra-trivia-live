@@ -3,7 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import { DataGateway } from '../../../core/data/data-gateway';
 import { GameError, OrganizerGame } from '../../../core/domain/model';
 
-/** Hebrew text for each reason the gateway can refuse a new game. */
+/** Hebrew text for each reason the gateway can refuse a new or duplicated game. */
 export const GAME_MESSAGES: Record<GameError, string> = {
   'not-signed-in': 'ההתחברות פגה. התחברו מחדש.',
   'title-required': 'יש להזין שם למשחק.',
@@ -28,6 +28,8 @@ export class Organizer {
   protected readonly gameNumber = signal('');
   protected readonly error = signal('');
   protected readonly busy = signal(false);
+  protected readonly duplicating = signal(false);
+  protected readonly duplicateError = signal('');
 
   constructor() {
     this.gateway.currentOrganizer().then((o) => this.email.set(o?.email ?? ''));
@@ -53,6 +55,21 @@ export class Organizer {
     } else {
       this.error.set(GAME_MESSAGES[result.error]);
     }
+  }
+
+  /** Copies a game and opens the copy, ready to be adapted. */
+  protected async duplicate(gameId: string): Promise<void> {
+    this.duplicating.set(true);
+    this.duplicateError.set('');
+    const result = await this.gateway.duplicateGame(gameId);
+    if (result.ok) {
+      this.games.update((list) => [...list, result.game]);
+      await this.router.navigate(['/organizer/games', result.game.id]);
+    } else {
+      this.duplicateError.set(GAME_MESSAGES[result.error]);
+    }
+    // Released only after navigating: while the builder loads, a second click would copy again.
+    this.duplicating.set(false);
   }
 
   protected async logout(): Promise<void> {

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { DataGateway } from '../../../core/data/data-gateway';
 import { MockDataGateway } from '../../../core/data/mock-data-gateway';
 import { GAME_MESSAGES, Organizer } from './organizer.component';
@@ -54,5 +54,52 @@ describe('Organizer screen: creating a game', () => {
     await submit();
     expect(el.querySelector('.formerror')?.textContent).toContain(GAME_MESSAGES['invalid-phone']);
     expect(await gateway.listGames()).toEqual([]);
+  });
+
+  it('duplicates a game and opens the copy for editing', async () => {
+    const { el, gateway, type, submit } = await open();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    type('title', 'ערב חידון');
+    type('gameNumber', '03-555-0199');
+    await submit();
+
+    el.querySelector<HTMLButtonElement>('[data-duplicate]')!.click();
+    await new Promise((r) => setTimeout(r));
+
+    const games = await gateway.listGames();
+    expect(games.map((g) => g.title)).toEqual(['ערב חידון', 'ערב חידון (עותק)']);
+    expect(navigate).toHaveBeenCalledWith(['/organizer/games', games[1].id]);
+    expect(el.querySelectorAll('.glowbtn, .pillbtn')).toHaveLength(1);
+  });
+
+  it('blocks another duplication until the copy has opened', async () => {
+    const { el, type, submit } = await open();
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockReturnValue(new Promise<boolean>(() => {}));
+    type('title', 'ערב חידון');
+    type('gameNumber', '03-555-0199');
+    await submit();
+
+    el.querySelector<HTMLButtonElement>('[data-duplicate]')!.click();
+    await new Promise((r) => setTimeout(r));
+    TestBed.tick();
+
+    const buttons = [...el.querySelectorAll<HTMLButtonElement>('[data-duplicate]')];
+    expect(buttons.map((b) => b.disabled)).toEqual([true, true]);
+  });
+
+  it('explains in Hebrew when the game to duplicate cannot be found', async () => {
+    const { el, gateway, type, submit } = await open();
+    type('title', 'ערב חידון');
+    type('gameNumber', '03-555-0199');
+    await submit();
+    vi.spyOn(gateway, 'duplicateGame').mockResolvedValue({ ok: false, error: 'not-found' });
+
+    el.querySelector<HTMLButtonElement>('[data-duplicate]')!.click();
+    await new Promise((r) => setTimeout(r));
+    TestBed.tick();
+
+    expect(el.querySelector('[data-duplicate-error]')?.textContent).toContain(
+      GAME_MESSAGES['not-found'],
+    );
   });
 });
