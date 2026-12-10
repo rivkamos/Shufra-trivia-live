@@ -10,6 +10,8 @@ to the server on port 3000. Without the server running, the button does not work
 
 Everything else is still the in-memory mock (until the server tickets), so email/password accounts and
 game data live only in the page and vanish on reload. A Google session survives a reload.
+Until password accounts move to the server, the server does not know about them, so "one email is one
+account" holds across the two sign-in methods only within one page load.
 
 Still open for the email/password server ticket: mark an address verified (until then Google will not
 join such an account), and let a Google-only organizer add a password.

@@ -20,7 +20,8 @@ curl http://localhost:3000/health
 `503 {"status":"error","database":"down"}` when Postgres does not answer.
 
 Configuration comes from environment variables only (`.env` is loaded by the npm scripts):
-`DATABASE_URL` (required) and `PORT` (default 3000).
+`DATABASE_URL` (required), `PORT` (default 3000), and for Google sign-in `GOOGLE_CLIENT_ID`,
+`GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI` (all three or none).
 
 ## Google sign-in
 
@@ -43,7 +44,7 @@ Setup:
 
 The session is a random value in an HttpOnly, SameSite=Lax cookie (Secure when the redirect URI is
 https); the database holds only its hash. A Google sign-in joins an existing account with the same
-address only if that account's address is verified.
+address only if that account's address is verified and Google runs the mailbox (Gmail or Workspace).
 
 ## Scripts
 

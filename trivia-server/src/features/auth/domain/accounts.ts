@@ -21,4 +21,4 @@ export interface SessionRepository {
 }
 
 export const ACCOUNTS = Symbol('ACCOUNTS');
-export const SESSIONS = Symbol('SESSIONS');
+export const SESSION_REPOSITORY = Symbol('SESSION_REPOSITORY');

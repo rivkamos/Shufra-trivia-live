@@ -30,6 +30,7 @@ export class Organizer {
   protected readonly busy = signal(false);
   protected readonly duplicating = signal(false);
   protected readonly duplicateError = signal('');
+  protected readonly logoutError = signal('');
 
   constructor() {
     this.gateway.currentOrganizer().then((o) => this.email.set(o?.email ?? ''));
@@ -73,7 +74,13 @@ export class Organizer {
   }
 
   protected async logout(): Promise<void> {
-    await this.gateway.logout();
+    this.logoutError.set('');
+    try {
+      await this.gateway.logout();
+    } catch {
+      this.logoutError.set('היציאה נכשלה ואתם עדיין מחוברים. נסו שוב.');
+      return;
+    }
     await this.router.navigateByUrl('/');
   }
 }

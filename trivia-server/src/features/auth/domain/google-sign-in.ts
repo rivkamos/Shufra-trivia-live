@@ -67,7 +67,11 @@ export class GoogleSignIn {
    * One email is one account. An existing account is joined only when its address was verified too;
    * otherwise someone who registered another person's address first would keep access to it.
    */
-  private async accountFor({ sub, email }: GoogleIdentity): Promise<Account | undefined> {
+  private async accountFor({
+    sub,
+    email,
+    authoritative,
+  }: GoogleIdentity): Promise<Account | undefined> {
     const linked = await this.accounts.findByGoogleSub(sub);
     if (linked) return linked;
     const created = await this.accounts.createFromGoogle(email, sub);
@@ -75,7 +79,7 @@ export class GoogleSignIn {
     const existing = await this.accounts.findByEmail(email);
     // The same person signing in twice at once: the other request has just created the account.
     if (existing?.googleSub === sub) return existing;
-    if (!existing?.emailVerified || existing.googleSub) return undefined;
+    if (!authoritative || !existing?.emailVerified || existing.googleSub) return undefined;
     await this.accounts.linkGoogle(existing.id, sub);
     return existing;
   }

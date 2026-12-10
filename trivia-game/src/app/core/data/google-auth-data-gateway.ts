@@ -6,6 +6,9 @@ import { MockDataGateway } from './mock-data-gateway';
  * session (an HttpOnly cookie this code cannot read), so it is asked who is signed in.
  */
 export class GoogleAuthDataGateway extends MockDataGateway {
+  /** Set while the server holds a session for this browser. */
+  private serverSession = false;
+
   constructor(
     private readonly api: string,
     private readonly http: typeof fetch = (input, init) => fetch(input, init),
@@ -29,6 +32,7 @@ export class GoogleAuthDataGateway extends MockDataGateway {
       const { email } = (await response.json()) as { email?: unknown };
       if (typeof email !== 'string') return undefined;
       this.signInVerified(email);
+      this.serverSession = true;
       return super.currentOrganizer();
     } catch {
       // No server: password sign-in (still the mock) keeps working.
@@ -36,12 +40,13 @@ export class GoogleAuthDataGateway extends MockDataGateway {
     }
   }
 
+  /** Rejects, still signed in, when the server could not end its session. */
   override async logout(): Promise<void> {
-    await super.logout();
-    try {
-      await this.http(`${this.api}/logout`, { method: 'POST' });
-    } catch {
-      // No server, so no server session to end from here.
+    if (this.serverSession) {
+      const response = await this.http(`${this.api}/logout`, { method: 'POST' });
+      if (!response.ok) throw new Error('logout failed');
+      this.serverSession = false;
     }
+    await super.logout();
   }
 }

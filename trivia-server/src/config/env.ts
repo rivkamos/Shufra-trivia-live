@@ -1,16 +1,10 @@
-export interface GoogleConfig {
-  readonly clientId: string;
-  readonly clientSecret: string;
-  readonly redirectUri: string;
-  /** Tests only; never read from the environment. */
-  readonly tokenEndpoint?: string;
-}
+import type { GoogleOAuthConfig } from '../features/auth/domain/google-identity';
 
 export interface AppConfig {
   readonly databaseUrl: string;
   /** 0 picks a free port. */
   readonly port: number;
-  readonly google?: GoogleConfig;
+  readonly google?: GoogleOAuthConfig;
 }
 
 const DEFAULT_PORT = 3000;
@@ -27,13 +21,15 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
   return { databaseUrl, port, ...(google && { google }) };
 }
 
-function loadGoogle(env: NodeJS.ProcessEnv): GoogleConfig | undefined {
+function loadGoogle(env: NodeJS.ProcessEnv): GoogleOAuthConfig | undefined {
   const clientId = env['GOOGLE_CLIENT_ID'];
   const clientSecret = env['GOOGLE_CLIENT_SECRET'];
   const redirectUri = env['GOOGLE_REDIRECT_URI'];
   if (!clientId && !clientSecret && !redirectUri) return undefined;
   if (!clientId || !clientSecret || !redirectUri) {
-    throw new Error('Set all of GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI or none');
+    throw new Error(
+      'Set all of GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI or none',
+    );
   }
   if (!URL.canParse(redirectUri)) throw new Error('GOOGLE_REDIRECT_URI must be a full URL');
   return { clientId, clientSecret, redirectUri };

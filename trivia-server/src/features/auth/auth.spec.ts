@@ -150,6 +150,22 @@ describe('Google sign-in (real Postgres, fake Google)', () => {
     expect(await me(pair(session))).toBe(401);
   });
 
+  it.each([
+    ['joins a verified', 'ruth@gmail.com', true, '/organizer'],
+    ['does not join an unverified', 'noa@gmail.com', false, '/?authError=google-email-taken'],
+    ['does not join a third-party', 'tali@example.com', true, '/?authError=google-email-taken'],
+  ])('%s existing account', async (_name, email, verified, location) => {
+    const db = app.get<Database>(DATABASE, { strict: false });
+    await db.query('INSERT INTO organizers (email, email_verified) VALUES ($1, $2)', [
+      email,
+      verified,
+    ]);
+    google.claims = { email, sub: `sub-${email}` };
+
+    expect((await signIn()).headers.get('location')).toBe(location);
+    expect(await db.query('SELECT 1 FROM organizers WHERE email = $1', [email])).toHaveLength(1);
+  });
+
   it.each<[string, Record<string, string>, Record<string, unknown>, string]>([
     ['a forged state', { state: 'forged' }, {}, 'google-failed'],
     ['a cancelled consent', { error: 'access_denied' }, {}, 'google-cancelled'],

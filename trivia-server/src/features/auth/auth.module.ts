@@ -9,7 +9,7 @@ import { GoogleTokenExchange } from './data/google-token-exchange';
 import { PgAccountRepository, PgSessionRepository } from './data/pg-auth-repositories';
 import {
   ACCOUNTS,
-  SESSIONS,
+  SESSION_REPOSITORY,
   type AccountRepository,
   type SessionRepository,
 } from './domain/accounts';
@@ -30,11 +30,11 @@ export class AuthModule {
       controllers: [AuthController],
       providers: [
         { provide: ACCOUNTS, useClass: PgAccountRepository },
-        { provide: SESSIONS, useClass: PgSessionRepository },
+        { provide: SESSION_REPOSITORY, useClass: PgSessionRepository },
         {
           provide: SESSIONS_SERVICE,
           useFactory: (repository: SessionRepository) => new Sessions(repository),
-          inject: [SESSIONS],
+          inject: [SESSION_REPOSITORY],
         },
         { provide: TOKEN_EXCHANGE, useFactory: () => google && new GoogleTokenExchange(google) },
         {

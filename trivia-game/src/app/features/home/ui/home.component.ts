@@ -20,7 +20,7 @@ export const GOOGLE_MESSAGES: Record<GoogleAuthError, string> = {
   'google-cancelled': 'ההתחברות עם Google בוטלה.',
   'google-failed': 'ההתחברות עם Google נכשלה. נסו שוב.',
   'google-unavailable': 'התחברות עם Google אינה זמינה כרגע.',
-  'google-email-taken': 'כבר קיים חשבון עם האימייל הזה. התחברו עם אימייל וסיסמה.',
+  'google-email-taken': 'האימייל הזה כבר משויך לחשבון אחר, ולכן אי אפשר להתחבר איתו דרך Google.',
 };
 
 @Component({

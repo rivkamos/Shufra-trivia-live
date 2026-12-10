@@ -10,6 +10,8 @@ export interface GoogleOAuthConfig {
 export interface GoogleIdentity {
   readonly sub: string;
   readonly email: string;
+  /** Google runs the mailbox (Gmail or Workspace), so its verification is current. */
+  readonly authoritative: boolean;
 }
 
 export interface TokenExchange {
@@ -35,5 +37,7 @@ export function identityFrom(
   if (!ISSUERS.includes(iss) || aud !== expected.clientId || nonce !== expected.nonce) return;
   if (typeof exp !== 'number' || exp * 1000 <= now) return;
   if (typeof sub !== 'string' || !sub || typeof email !== 'string' || verified !== true) return;
-  return { sub, email: email.trim().toLowerCase() };
+  const address = email.trim().toLowerCase();
+  const authoritative = address.endsWith('@gmail.com') || typeof claims['hd'] === 'string';
+  return { sub, email: address, authoritative };
 }

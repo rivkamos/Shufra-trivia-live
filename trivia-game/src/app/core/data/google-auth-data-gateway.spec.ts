@@ -5,7 +5,10 @@ describe('GoogleAuthDataGateway', () => {
     const calls: string[] = [];
     const http = (async (url: string, init?: RequestInit) => {
       calls.push(`${init?.method ?? 'GET'} ${url}`);
-      if (url.endsWith('/logout')) email = undefined;
+      if (url.endsWith('/logout')) {
+        email = undefined;
+        return new Response(null, { status: 204 });
+      }
       return email ? new Response(JSON.stringify({ email })) : new Response(null, { status: 401 });
     }) as typeof fetch;
     return { calls, http };
@@ -42,5 +45,17 @@ describe('GoogleAuthDataGateway', () => {
 
     expect(await gateway.currentOrganizer()).toBeUndefined();
     await expect(gateway.logout()).resolves.toBeUndefined();
+  });
+
+  it('stays signed in when the server cannot end the session', async () => {
+    const http = (async (url: string) =>
+      url.endsWith('/logout')
+        ? new Response(null, { status: 500 })
+        : new Response(JSON.stringify({ email: 'dana@gmail.com' }))) as typeof fetch;
+    const gateway = new GoogleAuthDataGateway('/api/auth', http);
+    await gateway.currentOrganizer();
+
+    await expect(gateway.logout()).rejects.toThrow();
+    expect(await gateway.currentOrganizer()).toEqual({ email: 'dana@gmail.com' });
   });
 });

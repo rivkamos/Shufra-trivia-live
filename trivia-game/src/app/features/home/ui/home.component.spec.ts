@@ -57,6 +57,25 @@ describe('Home screen', () => {
     expect(error?.textContent).toContain(GOOGLE_MESSAGES['google-cancelled']);
   });
 
+  it('enables the buttons again when the browser restores the page', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: DataGateway, useClass: MockDataGateway }],
+    });
+    vi.spyOn(TestBed.inject(DataGateway), 'loginWithGoogle').mockReturnValue(new Promise(() => 0));
+    const fixture = TestBed.createComponent(Home);
+    await fixture.whenStable();
+    const google = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '.googlebtn',
+    )!;
+    google.click();
+    fixture.detectChanges();
+    expect(google.disabled).toBe(true);
+
+    window.dispatchEvent(new Event('pageshow'));
+    fixture.detectChanges();
+    expect(google.disabled).toBe(false);
+  });
+
   it('signs in with Google and moves to the organizer area, keeping one primary button', async () => {
     TestBed.configureTestingModule({
       providers: [provideRouter([]), { provide: DataGateway, useClass: MockDataGateway }],
