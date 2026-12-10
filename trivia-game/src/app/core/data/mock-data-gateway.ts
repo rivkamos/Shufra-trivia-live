@@ -2,6 +2,8 @@ import { sameQuestion } from '../domain/question-bank';
 import { buildQuestion } from '../domain/question-validation';
 import { normalizePhone } from '../domain/phone-number';
 import { copyTitle } from '../domain/copy-title';
+import { demoGame } from '../domain/demo-game';
+import { buildNewGame, newRoomCode, toPlayableGame } from '../domain/game-rules';
 import {
   AddQuestionResult,
   AuthResult,
@@ -88,14 +90,11 @@ export class MockDataGateway extends DataGateway {
 
   async createGame(input: NewGameInput): Promise<CreateGameResult> {
     if (!this.session) return { ok: false, error: 'not-signed-in' };
-    const title = input.title.trim();
-    const gameNumber = input.gameNumber.trim();
-    if (!title) return { ok: false, error: 'title-required' };
-    if (!PHONE_PATTERN.test(gameNumber)) return { ok: false, error: 'invalid-phone' };
+    const built = buildNewGame(input);
+    if (!built.ok) return built;
     const game = {
       id: crypto.randomUUID(),
-      title,
-      gameNumber,
+      ...built.value,
       roomCode: this.newRoomCode(),
       questions: [],
       participants: [],
@@ -135,7 +134,7 @@ export class MockDataGateway extends DataGateway {
   /** A 4-digit code no other game holds, so a phone never lands in the wrong room. */
   private newRoomCode(): string {
     let code: string;
-    do code = String(Math.floor(1000 + Math.random() * 9000));
+    do code = newRoomCode();
     while (this.games.some((g) => g.roomCode === code));
     return code;
   }
@@ -202,18 +201,8 @@ export class MockDataGateway extends DataGateway {
 
   async getPlayableGame(gameId: string): Promise<Game | undefined> {
     const game = this.games.find((g) => g.id === gameId && g.owner === this.session?.email);
-    if (!game || game.questions.length === 0) return undefined;
-    ensureQuestionIds(game);
-    const [first, ...rest] = structuredClone(game.questions);
-    return {
-      id: game.id,
-      title: game.title,
-      gameNumber: game.gameNumber,
-      roomCode: game.roomCode,
-      participants: structuredClone(game.participants),
-      question: first,
-      followUpQuestions: rest,
-    };
+    if (!game) return undefined;
+    return toPlayableGame(toPublic(game));
   }
 
   async createParticipantList(name: string): Promise<ParticipantListResult> {
@@ -370,36 +359,9 @@ export class MockDataGateway extends DataGateway {
   }
 
   getGame(): Promise<Game> {
-    return Promise.resolve({
-      id: 'demo',
-      title: 'טריוויה חיה',
-      gameNumber: '03-555-0100',
-      roomCode: '4821',
-      participants: [
-        { name: 'דנה כהן', phone: '050-111-2233' },
-        { name: 'יוסי לוי', phone: '052-444-5566' },
-        { name: 'נועה אברהם', phone: '054-777-8899' },
-        { name: 'אורי שמש', phone: '053-222-3344' },
-        { name: 'מיכל ברק', phone: '058-666-7788' },
-      ],
-      question: {
-        text: 'מהי בירת אוסטרליה?',
-        options: ['סידני', 'קנברה', 'מלבורן', "פרת'"],
-        correctIndex: 1,
-      },
-      followUpQuestions: [
-        {
-          text: 'מהי בירת קנדה?',
-          options: ['טורונטו', 'אוטווה', 'ונקובר', 'מונטריאול'],
-          correctIndex: 1,
-        },
-      ],
-    });
+    return Promise.resolve(demoGame());
   }
 }
-
-/** Digits with optional leading +, spaces, dashes and parentheses; 7-15 digits. */
-const PHONE_PATTERN = /^\+?(?=(?:\D*\d){7,15}\D*$)[\d\s\-()]+$/;
 
 /** A copy without the owner, so callers cannot mutate stored state. */
 function toPublic(game: OrganizerGame & { owner: string }): OrganizerGame {

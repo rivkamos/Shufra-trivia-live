@@ -108,11 +108,149 @@ describe('HttpDataGateway', () => {
   it('says clearly which calls are not built yet', async () => {
     expect(gateway.supportsGoogleLogin).toBe(false);
     await expect(gateway.loginWithGoogle()).rejects.toThrow(NotImplementedError);
-    await expect(gateway.listGames()).rejects.toThrow('listGames is not implemented');
+    await expect(
+      gateway.updateGameParticipant('g', '1', { name: 'a', phone: '1' }),
+    ).rejects.toThrow('updateGameParticipant is not implemented');
     await expect(gateway.listParticipantLists()).rejects.toThrow('issue 25');
     await expect(gateway.addGameParticipant('g', { name: 'a', phone: '1' })).rejects.toThrow(
       'issue 26',
     );
+  });
+});
+
+describe('HttpDataGateway: games and questions', () => {
+  let gateway: DataGateway;
+  let server: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideDataGateway('http', '/api'), provideHttpClientTesting()],
+    });
+    gateway = TestBed.inject(DataGateway);
+    server = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => server.verify());
+
+  const INPUT = { text: 'q', answers: [], seconds: 15 };
+  const GAME = { id: 'g1' };
+
+  it.each<[string, (g: DataGateway) => Promise<unknown>, string, string, unknown]>([
+    [
+      'createGame',
+      (g) => g.createGame({ title: 't', gameNumber: 'n' }),
+      'POST',
+      '/api/games',
+      { title: 't', gameNumber: 'n' },
+    ],
+    ['duplicateGame', (g) => g.duplicateGame('g1'), 'POST', '/api/games/g1/duplicate', null],
+    ['addQuestion', (g) => g.addQuestion('g1', INPUT), 'POST', '/api/games/g1/questions', INPUT],
+    [
+      'updateQuestion',
+      (g) => g.updateQuestion('g1', 2, INPUT),
+      'PUT',
+      '/api/games/g1/questions/2',
+      INPUT,
+    ],
+    [
+      'deleteQuestion',
+      (g) => g.deleteQuestion('g1', 2),
+      'DELETE',
+      '/api/games/g1/questions/2',
+      null,
+    ],
+    [
+      'moveQuestion',
+      (g) => g.moveQuestion('g1', 2, 'up'),
+      'POST',
+      '/api/games/g1/questions/2/move',
+      { direction: 'up' },
+    ],
+    [
+      'saveQuestionToBank',
+      (g) => g.saveQuestionToBank('g1', 0),
+      'POST',
+      '/api/games/g1/questions/0/bank',
+      null,
+    ],
+    [
+      'importFromBank',
+      (g) => g.importFromBank('g1', ['b']),
+      'POST',
+      '/api/games/g1/import-from-bank',
+      { bankIds: ['b'] },
+    ],
+  ])(
+    '%s sends the request and hands back the result or refusal',
+    async (_, call, method, url, body) => {
+      for (const [status, answer] of [
+        [200, { ok: true, game: GAME }],
+        [404, { ok: false, error: 'not-found' }],
+      ] as const) {
+        const result = call(gateway);
+
+        const request = server.expectOne(url);
+        expect(request.request.method).toBe(method);
+        expect(request.request.body).toEqual(body);
+        expect(request.request.headers.has(CSRF_HEADER)).toBe(true);
+        request.flush(answer, { status, statusText: 'x' });
+        expect(await result).toEqual(answer);
+      }
+    },
+  );
+
+  const signedOut = { ok: false, error: 'not-signed-in' };
+
+  it.each<[string, (g: DataGateway) => Promise<unknown>, string, object, unknown, unknown]>([
+    ['listGames', (g) => g.listGames(), '/api/games', { ok: true, games: [GAME] }, [GAME], []],
+    [
+      'listBankQuestions',
+      (g) => g.listBankQuestions(),
+      '/api/question-bank',
+      { ok: true, bank: [GAME] },
+      [GAME],
+      [],
+    ],
+    [
+      'getPlayableGame',
+      (g) => g.getPlayableGame('g1'),
+      '/api/games/g1/playable',
+      { ok: true, game: GAME },
+      GAME,
+      undefined,
+    ],
+  ])(
+    '%s reads from the server, and gives nothing when signed out',
+    async (_, call, url, answer, value, nothing) => {
+      const found = call(gateway);
+      server.expectOne(url).flush(answer);
+      expect(await found).toEqual(value);
+
+      const refused = call(gateway);
+      server.expectOne(url).flush(signedOut, { status: 401, statusText: 'No' });
+      expect(await refused).toEqual(nothing);
+
+      const broken = call(gateway);
+      server.expectOne(url).flush('down', { status: 502, statusText: 'Bad Gateway' });
+      await expect(broken).rejects.toBeDefined();
+    },
+  );
+
+  it('has no game to play when the server does not find one', async () => {
+    const game = gateway.getPlayableGame('a/b');
+
+    server
+      .expectOne('/api/games/a%2Fb/playable')
+      .flush({ ok: false, error: 'not-found' }, { status: 404, statusText: 'No' });
+
+    expect(await game).toBeUndefined();
+  });
+
+  it('loads the demo game', async () => {
+    const game = gateway.getGame();
+
+    server.expectOne('/api/demo-game').flush({ ok: true, game: GAME });
+
+    expect(await game).toEqual(GAME);
   });
 });
 

@@ -105,6 +105,27 @@ Refuse with `throw apiError(404, 'not-found')` (`core/api-error`). For a Socket.
 `sessionTokenFrom(cookieHeader)` to the `SESSIONS` store, and check the `Origin` header: the CSRF
 header does not cover WebSockets.
 
+## Games, questions and the question bank
+
+All routes need a session except the demo game. Each organizer sees only their own data; anyone
+else's id answers 404 `not-found`. `:index` is the question's position, from 0.
+
+| Route | Does |
+| --- | --- |
+| `GET`, `POST /api/games` | list, create |
+| `POST /api/games/:gameId/duplicate` | copy a game |
+| `GET /api/games/:gameId/playable` | the game ready to run (404 until it has questions) |
+| `POST /api/games/:gameId/questions` | add a question |
+| `PUT`, `DELETE /api/games/:gameId/questions/:index` | edit, delete |
+| `POST /api/games/:gameId/questions/:index/move` | `{ "direction": "up" \| "down" }` |
+| `POST /api/games/:gameId/questions/:index/bank` | save to the bank |
+| `GET /api/question-bank` | the bank |
+| `POST /api/games/:gameId/import-from-bank` | `{ "bankIds": [] }` |
+| `GET /api/demo-game` | the demo game |
+
+The rules are the client's, and an image's bytes must also match its declared type. An image is a
+data URL of at most 400,000 characters; a JSON body over 1mb gets 413.
+
 ## Database access and migrations
 
 Plain SQL over [`pg`](https://node-postgres.com), no ORM. Migrations are files named

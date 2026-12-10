@@ -11,10 +11,12 @@ import {
   Game,
   GameRosterResult,
   ImportParticipantsResult,
+  NewGameInput,
   Organizer,
   OrganizerGame,
   ParticipantList,
   ParticipantListResult,
+  QuestionInput,
 } from '../domain/model';
 import { API_URL } from '../tokens';
 import { DataGateway } from './data-gateway';
@@ -60,6 +62,83 @@ export class HttpDataGateway extends DataGateway {
     }
   }
 
+  async getGame(): Promise<Game> {
+    return (await firstValueFrom(this.http.get<{ game: Game }>(`${this.api}/demo-game`))).game;
+  }
+
+  createGame(input: NewGameInput): Promise<CreateGameResult> {
+    return this.send(this.http.post<CreateGameResult>(`${this.api}/games`, input));
+  }
+
+  async listGames(): Promise<OrganizerGame[]> {
+    const found = await this.read<{ games: OrganizerGame[] }>('/games');
+    return found?.games ?? [];
+  }
+
+  duplicateGame(gameId: string): Promise<CreateGameResult> {
+    return this.send(this.http.post<CreateGameResult>(`${this.gameUrl(gameId)}/duplicate`, null));
+  }
+
+  addQuestion(gameId: string, input: QuestionInput): Promise<AddQuestionResult> {
+    const url = `${this.gameUrl(gameId)}/questions`;
+    return this.send(this.http.post<AddQuestionResult>(url, input));
+  }
+
+  updateQuestion(gameId: string, index: number, input: QuestionInput): Promise<AddQuestionResult> {
+    const url = `${this.gameUrl(gameId)}/questions/${index}`;
+    return this.send(this.http.put<AddQuestionResult>(url, input));
+  }
+
+  deleteQuestion(gameId: string, index: number): Promise<AddQuestionResult> {
+    const url = `${this.gameUrl(gameId)}/questions/${index}`;
+    return this.send(this.http.delete<AddQuestionResult>(url));
+  }
+
+  moveQuestion(
+    gameId: string,
+    index: number,
+    direction: 'up' | 'down',
+  ): Promise<AddQuestionResult> {
+    const url = `${this.gameUrl(gameId)}/questions/${index}/move`;
+    return this.send(this.http.post<AddQuestionResult>(url, { direction }));
+  }
+
+  async getPlayableGame(gameId: string): Promise<Game | undefined> {
+    const found = await this.read<{ game: Game }>(`/games/${encodeURIComponent(gameId)}/playable`);
+    return found?.game;
+  }
+
+  saveQuestionToBank(gameId: string, index: number): Promise<BankResult> {
+    const url = `${this.gameUrl(gameId)}/questions/${index}/bank`;
+    return this.send(this.http.post<BankResult>(url, null));
+  }
+
+  async listBankQuestions(): Promise<BankQuestion[]> {
+    const found = await this.read<{ bank: BankQuestion[] }>('/question-bank');
+    return found?.bank ?? [];
+  }
+
+  importFromBank(gameId: string, bankIds: string[]): Promise<BankImportResult> {
+    const url = `${this.gameUrl(gameId)}/import-from-bank`;
+    return this.send(this.http.post<BankImportResult>(url, { bankIds }));
+  }
+
+  private gameUrl(gameId: string): string {
+    return `${this.api}/games/${encodeURIComponent(gameId)}`;
+  }
+
+  /** Undefined when signed out or not found: reading then gives nothing, as in the mock. */
+  private async read<T>(path: string): Promise<T | undefined> {
+    try {
+      return await firstValueFrom(this.http.get<T>(`${this.api}${path}`));
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && (error.status === 401 || error.status === 404)) {
+        return undefined;
+      }
+      throw error;
+    }
+  }
+
   /**
    * The server answers a refusal with a 4xx whose body is the result type's { ok: false, error },
    * so that body is the result. Anything else (offline, 5xx) rejects.
@@ -81,31 +160,6 @@ export class HttpDataGateway extends DataGateway {
 
   loginWithGoogle(): Promise<AuthResult> {
     return this.pending('loginWithGoogle');
-  }
-
-  getGame(): Promise<Game> {
-    return this.pending('getGame', 24);
-  }
-  createGame(): Promise<CreateGameResult> {
-    return this.pending('createGame', 24);
-  }
-  listGames(): Promise<OrganizerGame[]> {
-    return this.pending('listGames', 24);
-  }
-  addQuestion(): Promise<AddQuestionResult> {
-    return this.pending('addQuestion', 24);
-  }
-  updateQuestion(): Promise<AddQuestionResult> {
-    return this.pending('updateQuestion', 24);
-  }
-  deleteQuestion(): Promise<AddQuestionResult> {
-    return this.pending('deleteQuestion', 24);
-  }
-  moveQuestion(): Promise<AddQuestionResult> {
-    return this.pending('moveQuestion', 24);
-  }
-  getPlayableGame(): Promise<Game | undefined> {
-    return this.pending('getPlayableGame', 24);
   }
 
   createParticipantList(): Promise<ParticipantListResult> {
@@ -135,18 +189,6 @@ export class HttpDataGateway extends DataGateway {
   }
 
   // No ticket covers these yet.
-  duplicateGame(): Promise<CreateGameResult> {
-    return this.pending('duplicateGame');
-  }
-  saveQuestionToBank(): Promise<BankResult> {
-    return this.pending('saveQuestionToBank');
-  }
-  listBankQuestions(): Promise<BankQuestion[]> {
-    return this.pending('listBankQuestions');
-  }
-  importFromBank(): Promise<BankImportResult> {
-    return this.pending('importFromBank');
-  }
   updateGameParticipant(): Promise<GameRosterResult> {
     return this.pending('updateGameParticipant');
   }

@@ -3,6 +3,7 @@ import type { AppConfig } from './config/env';
 import { AuthCoreModule } from './core/auth/auth-core.module';
 import { DatabaseModule } from './core/database/database.module';
 import { AuthModule } from './features/auth/auth.module';
+import { GamesModule } from './features/games/games.module';
 import { HealthModule } from './features/health/health.module';
 
 @Module({})
@@ -15,6 +16,7 @@ export class AppModule {
         AuthCoreModule.forRoot(config.secureCookies ?? true),
         HealthModule,
         AuthModule,
+        GamesModule,
       ],
     };
   }
