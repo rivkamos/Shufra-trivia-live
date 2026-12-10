@@ -146,6 +146,22 @@ describe('Participant lists screen', () => {
       expect((await ctx.gateway.listParticipantLists())[0].participants).toEqual([]);
     });
 
+    it('says so and leaves the buttons usable when the import request fails', async () => {
+      const ctx = await open();
+      await ctx.createList('רשימה');
+      await chooseFile(ctx, FILE);
+      vi.spyOn(ctx.gateway, 'importListParticipants').mockRejectedValue(new Error('500'));
+
+      await ctx.click('[data-confirm-import]');
+
+      expect(ctx.el.querySelector('.importbox .formerror')?.textContent).toContain('הייבוא נכשל');
+      const confirm = ctx.el.querySelector<HTMLButtonElement>('[data-confirm-import]')!;
+      expect(confirm.disabled).toBe(false);
+      expect(ctx.el.querySelector<HTMLButtonElement>('.personform [type=submit]')!.disabled).toBe(
+        false,
+      );
+    });
+
     it('explains in Hebrew a file it cannot read', async () => {
       const ctx = await open();
       await ctx.createList('רשימה');

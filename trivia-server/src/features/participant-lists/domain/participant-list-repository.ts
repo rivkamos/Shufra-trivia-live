@@ -9,8 +9,16 @@ export interface ParticipantListRepository {
   /** Oldest first, participants in the order they were added. */
   all(ownerId: string): Promise<ParticipantList[]>;
   find(ownerId: string, listId: string): Promise<ParticipantList | undefined>;
-  /** In one transaction. Skips phones already in the list or earlier in `people`. */
-  insert(ownerId: string, listId: string, people: readonly ParticipantInput[]): Promise<number>;
+  /**
+   * In one transaction, one writer per list at a time. Skips phones already in the list or earlier
+   * in `people`, and whatever would take the list past `maxSize`. Returns how many were added.
+   */
+  insert(
+    ownerId: string,
+    listId: string,
+    people: readonly ParticipantInput[],
+    maxSize: number,
+  ): Promise<number>;
   /** False when another participant of the list has the phone. */
   update(
     ownerId: string,

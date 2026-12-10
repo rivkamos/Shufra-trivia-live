@@ -1,8 +1,14 @@
+import { MAX_LIST_SIZE, MAX_NAME_LENGTH } from '../../../core/domain/participant-input';
 import { normalizePhone } from '../../../core/domain/phone-number';
 import { ImportRow } from './import-parser';
 
 export type ImportRejectReason =
-  'name-required' | 'invalid-phone' | 'duplicate-in-file' | 'duplicate-in-list';
+  | 'name-required'
+  | 'name-too-long'
+  | 'invalid-phone'
+  | 'duplicate-in-file'
+  | 'duplicate-in-list'
+  | 'list-full';
 
 export interface AcceptedRow {
   line: number;
@@ -29,9 +35,11 @@ export interface ImportReport {
 /** Hebrew explanation shown per rejected row. */
 export const IMPORT_REASON_MESSAGES: Record<ImportRejectReason, string> = {
   'name-required': 'חסר שם',
+  'name-too-long': 'השם ארוך מדי (עד 100 תווים)',
   'invalid-phone': 'מספר טלפון לא תקין',
   'duplicate-in-file': 'מספר כפול בקובץ (מופיע קודם באותו קובץ)',
   'duplicate-in-list': 'המספר כבר קיים ברשימה',
+  'list-full': 'אין מקום ברשימה (עד 5,000 משתתפים)',
 };
 
 /**
@@ -50,9 +58,13 @@ export function buildImportReport(
     const name = rawName.trim();
     const phone = normalizePhone(rawPhone);
     if (!name) rejected.push({ line, name, phone: phone ?? rawPhone, reason: 'name-required' });
+    else if (name.length > MAX_NAME_LENGTH)
+      rejected.push({ line, name, phone: phone ?? rawPhone, reason: 'name-too-long' });
     else if (!phone) rejected.push({ line, name, phone: rawPhone, reason: 'invalid-phone' });
     else if (inList.has(phone)) rejected.push({ line, name, phone, reason: 'duplicate-in-list' });
     else if (seen.has(phone)) rejected.push({ line, name, phone, reason: 'duplicate-in-file' });
+    else if (existingPhones.length + accepted.length >= MAX_LIST_SIZE)
+      rejected.push({ line, name, phone, reason: 'list-full' });
     else {
       seen.add(phone);
       accepted.push({ line, name, phone });

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { RouterLink } from '@angular/router';
 import { DataGateway } from '../../../core/data/data-gateway';
 import {
+  ImportParticipantsResult,
   ParticipantList,
   ParticipantListError,
   ParticipantListResult,
@@ -15,7 +16,10 @@ export const LIST_MESSAGES: Record<ParticipantListError, string> = {
   'not-signed-in': 'ההתחברות פגה. התחברו מחדש.',
   'not-found': 'הרשימה או המשתתף לא נמצאו.',
   'list-name-required': 'יש להזין שם לרשימה.',
+  'list-name-too-long': 'שם הרשימה ארוך מדי (עד 100 תווים).',
+  'list-full': 'הרשימה מלאה (עד 5,000 משתתפים).',
   'name-required': 'יש להזין שם למשתתף.',
+  'name-too-long': 'השם ארוך מדי (עד 100 תווים).',
   'invalid-phone': 'מספר הטלפון אינו תקין. לדוגמה 050-1234567 או +972501234567.',
   'duplicate-phone': 'מספר הטלפון הזה כבר קיים ברשימה.',
 };
@@ -152,11 +156,18 @@ export class ParticipantLists {
     const report = this.report();
     if (!listId || !report || report.acceptedCount === 0) return;
     this.busy.set(true);
-    const result = await this.gateway.importListParticipants(
-      listId,
-      report.accepted.map(({ name, phone }) => ({ name, phone })),
-    );
-    this.busy.set(false);
+    this.importError.set('');
+    let result: ImportParticipantsResult;
+    try {
+      result = await this.gateway.importListParticipants(
+        listId,
+        report.accepted.map(({ name, phone }) => ({ name, phone })),
+      );
+    } catch {
+      return this.importError.set('הייבוא נכשל. בדקו את החיבור ונסו שוב.');
+    } finally {
+      this.busy.set(false);
+    }
     if (!result.ok) return this.importError.set(LIST_MESSAGES[result.error]);
     this.lists.update((all) => all.map((l) => (l.id === result.list.id ? result.list : l)));
     this.report.set(undefined);

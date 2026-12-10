@@ -22,7 +22,10 @@ const STATUS: Record<ParticipantListError, number> = {
   'not-signed-in': 401,
   'not-found': 404,
   'list-name-required': 400,
+  'list-name-too-long': 400,
+  'list-full': 409,
   'name-required': 400,
+  'name-too-long': 400,
   'invalid-phone': 400,
   'duplicate-phone': 409,
 };

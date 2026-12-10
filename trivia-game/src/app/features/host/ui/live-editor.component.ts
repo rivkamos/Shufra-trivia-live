@@ -39,6 +39,7 @@ const ROSTER_ERRORS: Record<GameRosterError, string> = {
   'not-signed-in': 'ההתחברות פגה. התחברו מחדש.',
   'not-found': 'המשתתף לא נמצא.',
   'name-required': 'יש לכתוב שם.',
+  'name-too-long': 'השם ארוך מדי (עד 100 תווים).',
   'invalid-phone': 'מספר הטלפון אינו תקין.',
   'duplicate-phone': 'המספר כבר קיים ברשימת המשחק.',
 };

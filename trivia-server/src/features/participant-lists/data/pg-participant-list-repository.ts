@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { ParticipantInput, ParticipantList } from '../../../core/client-domain';
-import { DATABASE, type Database } from '../../../core/database/database';
+import { DATABASE, type Database, type Queryable } from '../../../core/database/database';
 import type { ParticipantListRepository } from '../domain/participant-list-repository';
 
 const UNIQUE_VIOLATION = '23505';
@@ -38,24 +38,30 @@ export class PgParticipantListRepository implements ParticipantListRepository {
     return list;
   }
 
-  /** A single statement, so it is one transaction. */
-  async insert(
+  insert(
     ownerId: string,
     listId: string,
     people: readonly ParticipantInput[],
+    maxSize: number,
   ): Promise<number> {
-    const rows = await this.query(
-      `INSERT INTO list_participants (list_id, name, phone)
-       SELECT l.id, e.name, e.phone
-       FROM participant_lists l,
-         unnest($3::text[], $4::text[]) WITH ORDINALITY AS e (name, phone, n)
-       WHERE l.id = $2 AND l.organizer_id = $1
-       ORDER BY e.n
-       ON CONFLICT (list_id, phone) DO NOTHING
-       RETURNING 1`,
-      [ownerId, listId, people.map((p) => p.name), people.map((p) => p.phone)],
-    );
-    return rows.length;
+    return this.whileLocked(ownerId, listId, async (tx) => {
+      const rows = await tx.query(
+        `INSERT INTO list_participants (list_id, name, phone)
+         SELECT $1, f.name, f.phone
+         FROM (
+           SELECT DISTINCT ON (e.phone) e.name, e.phone, e.n
+           FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS e (name, phone, n)
+           ORDER BY e.phone, e.n
+         ) f
+         WHERE NOT EXISTS
+           (SELECT FROM list_participants p WHERE p.list_id = $1 AND p.phone = f.phone)
+         ORDER BY f.n
+         LIMIT greatest($4 - (SELECT count(*) FROM list_participants WHERE list_id = $1), 0)
+         RETURNING 1`,
+        [listId, people.map((p) => p.name), people.map((p) => p.phone), maxSize],
+      );
+      return rows.length;
+    });
   }
 
   async update(
@@ -65,10 +71,12 @@ export class PgParticipantListRepository implements ParticipantListRepository {
     person: ParticipantInput,
   ): Promise<boolean> {
     try {
-      await this.query(
-        `UPDATE list_participants p SET name = $4, phone = $5 FROM participant_lists l
-         WHERE p.id = $3 AND p.list_id = l.id AND l.id = $2 AND l.organizer_id = $1`,
-        [ownerId, listId, participantId, person.name, person.phone],
+      // Locked too: a changed phone can otherwise deadlock with an import of the old and new one.
+      await this.whileLocked(ownerId, listId, (tx) =>
+        tx.query(
+          'UPDATE list_participants SET name = $3, phone = $4 WHERE id = $2 AND list_id = $1',
+          [listId, participantId, person.name, person.phone],
+        ),
       );
       return true;
     } catch (error) {
@@ -86,12 +94,37 @@ export class PgParticipantListRepository implements ParticipantListRepository {
   }
 
   /**
+   * Runs `work` in a transaction that holds the list's row, so writers of one list take turns.
+   * Does nothing, with an empty result, when the owner has no such list.
+   */
+  private whileLocked<T>(
+    ownerId: string,
+    listId: string,
+    work: (tx: Queryable) => Promise<T>,
+  ): Promise<T | 0> {
+    return this.sanitized(() =>
+      this.database.transaction(async (tx) => {
+        const [list] = await tx.query(
+          `SELECT 1 FROM participant_lists WHERE id = $2 AND organizer_id = $1
+           FOR NO KEY UPDATE`,
+          [ownerId, listId],
+        );
+        return list ? work(tx) : 0;
+      }),
+    );
+  }
+
+  private query<Row extends object>(sql: string, params: unknown[]): Promise<Row[]> {
+    return this.sanitized(() => this.database.query<Row>(sql, params));
+  }
+
+  /**
    * Postgres errors carry row values (names, phones), and unhandled errors are logged. Only the
    * code leaves this class.
    */
-  private async query<Row extends object>(sql: string, params: unknown[]): Promise<Row[]> {
+  private async sanitized<T>(work: () => Promise<T>): Promise<T> {
     try {
-      return await this.database.query<Row>(sql, params);
+      return await work();
     } catch (error) {
       const { code } = error as { code?: string };
       throw Object.assign(new Error(`participant lists query failed (${code ?? 'no code'})`), {

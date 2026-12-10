@@ -255,6 +255,71 @@ describe('import over the API', () => {
   });
 });
 
+describe('limits', () => {
+  const person = (i: number) => ({ name: `p${i}`, phone: `052${String(i).padStart(7, '0')}` });
+  const manyPeople = (count: number) => Array.from({ length: count }, (_, i) => person(i));
+
+  it('takes concurrent imports of the same phones in opposite order', async () => {
+    for (let round = 0; round < 3; round++) {
+      const { client, imports } = await withList();
+      const entries = manyPeople(4000);
+
+      const responses = await Promise.all([
+        client.post(imports, { entries }),
+        client.post(imports, { entries: [...entries].reverse() }),
+      ]);
+
+      expect(responses.map((r) => r.status)).toEqual([200, 200]);
+      expect((await allLists(client))[0]!.participants).toHaveLength(4000);
+    }
+  });
+
+  it('caps the length of list and participant names', async () => {
+    const { client, people } = await withList();
+    const long = 'א'.repeat(101);
+
+    const list = await client.post(LISTS, { name: long });
+    const added = await client.post(people, { name: long, phone: '0501234567' });
+    const fits = await client.post(people, { name: 'א'.repeat(100), phone: '0501234567' });
+
+    expect([list.status, list.body]).toEqual([400, { ok: false, error: 'list-name-too-long' }]);
+    expect([added.status, added.body]).toEqual([400, { ok: false, error: 'name-too-long' }]);
+    expect(fits.status).toBe(201);
+  });
+
+  it('caps the size of a list, also under concurrent additions', async () => {
+    const { client, people, imports } = await withList();
+    await client.post(imports, { entries: manyPeople(4999) });
+
+    const both = await Promise.all([
+      client.post(people, person(6000)),
+      client.post(people, person(6001)),
+    ]);
+    const more = await client.post(imports, { entries: [person(1), person(7000)] });
+    const duplicate = await client.post(people, person(1));
+
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(both.find((r) => r.status === 409)!.body).toEqual({ ok: false, error: 'list-full' });
+    expect(more.body).toMatchObject({ ok: true, added: 0, skipped: 2 });
+    expect(duplicate.body).toEqual({ ok: false, error: 'duplicate-phone' });
+    expect(listOf(more.body).participants).toHaveLength(5000);
+  });
+
+  it('parses a large import body only for a signed-in request with the CSRF header', async () => {
+    const { client, imports } = await withList();
+    const body = JSON.stringify({ entries: manyPeople(5000) });
+    const headers = { 'content-type': 'application/json' };
+    const csrf = { ...headers, 'x-csrf-protection': '1' };
+
+    const signedOut = await server.client().request('POST', imports, { headers: csrf, body });
+    const noCsrf = await client.request('POST', imports, { headers, body });
+    const small = await server.client().post(imports, { entries: [] });
+
+    expect([signedOut.status, noCsrf.status]).toEqual([413, 413]);
+    expect(small.status).toBe(401);
+  });
+});
+
 describe('logs', () => {
   it('never get names or phone numbers, also when something goes wrong', async () => {
     const { client, people, imports } = await withList();

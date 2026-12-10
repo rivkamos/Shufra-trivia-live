@@ -1,5 +1,7 @@
 import {
+  checkListName,
   checkParticipant,
+  MAX_LIST_SIZE,
   type ImportParticipantsResult,
   type ParticipantInput,
   type ParticipantList,
@@ -25,9 +27,9 @@ export class ParticipantLists {
   constructor(private readonly repository: ParticipantListRepository) {}
 
   async create(ownerId: string, rawName: unknown): Promise<ParticipantListResult> {
-    const name = text(rawName).trim();
-    if (!name) return { ok: false, error: 'list-name-required' };
-    return { ok: true, list: await this.repository.create(ownerId, name) };
+    const checked = checkListName(text(rawName));
+    if (!checked.ok) return checked;
+    return { ok: true, list: await this.repository.create(ownerId, checked.value) };
   }
 
   all(ownerId: string): Promise<ParticipantList[]> {
@@ -38,8 +40,11 @@ export class ParticipantLists {
     if (!(await this.find(ownerId, listId))) return NOT_FOUND;
     const checked = checkParticipant(inputFrom(raw));
     if (!checked.ok) return checked;
-    const added = await this.repository.insert(ownerId, listId, [checked.value]);
-    return added ? this.current(ownerId, listId) : { ok: false, error: 'duplicate-phone' };
+    const added = await this.insert(ownerId, listId, [checked.value]);
+    const result = await this.current(ownerId, listId);
+    if (added || !result.ok) return result;
+    const known = result.list.participants.some((p) => p.phone === checked.value.phone);
+    return { ok: false, error: known ? 'duplicate-phone' : 'list-full' };
   }
 
   async update(
@@ -65,7 +70,7 @@ export class ParticipantLists {
     return this.current(ownerId, listId);
   }
 
-  /** Invalid and duplicate entries are skipped, not fatal. */
+  /** Invalid and duplicate entries, and those a full list has no room for, are skipped. */
   async import(
     ownerId: string,
     listId: string,
@@ -76,9 +81,13 @@ export class ParticipantLists {
       const checked = checkParticipant(inputFrom(entry));
       return checked.ok ? [checked.value] : [];
     });
-    const added = await this.repository.insert(ownerId, listId, people);
+    const added = await this.insert(ownerId, listId, people);
     const result = await this.current(ownerId, listId);
     return result.ok ? { ...result, added, skipped: entries.length - added } : result;
+  }
+
+  private insert(ownerId: string, listId: string, people: ParticipantInput[]): Promise<number> {
+    return this.repository.insert(ownerId, listId, people, MAX_LIST_SIZE);
   }
 
   private async find(ownerId: string, listId: string): Promise<ParticipantList | undefined> {

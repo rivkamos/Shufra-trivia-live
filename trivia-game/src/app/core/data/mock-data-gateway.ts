@@ -2,7 +2,7 @@ import { sameQuestion } from '../domain/question-bank';
 import { buildQuestion } from '../domain/question-validation';
 import { normalizePhone } from '../domain/phone-number';
 import { copyTitle } from '../domain/copy-title';
-import { checkParticipant } from '../domain/participant-input';
+import { checkListName, checkParticipant, MAX_LIST_SIZE } from '../domain/participant-input';
 import {
   AddQuestionResult,
   AuthResult,
@@ -219,10 +219,11 @@ export class MockDataGateway extends DataGateway {
 
   async createParticipantList(name: string): Promise<ParticipantListResult> {
     if (!this.session) return { ok: false, error: 'not-signed-in' };
-    if (!name.trim()) return { ok: false, error: 'list-name-required' };
+    const checked = checkListName(name);
+    if (!checked.ok) return checked;
     const list = {
       id: crypto.randomUUID(),
-      name: name.trim(),
+      name: checked.value,
       participants: [],
       owner: this.session.email,
     };
@@ -244,6 +245,7 @@ export class MockDataGateway extends DataGateway {
     if (!checked.ok) return checked;
     if (list.participants.some((p) => p.phone === checked.value.phone))
       return { ok: false, error: 'duplicate-phone' };
+    if (list.participants.length >= MAX_LIST_SIZE) return { ok: false, error: 'list-full' };
     list.participants.push({ id: crypto.randomUUID(), ...checked.value });
     return { ok: true, list: toPublicList(list) };
   }
@@ -287,6 +289,7 @@ export class MockDataGateway extends DataGateway {
     for (const entry of entries) {
       const checked = checkParticipant(entry);
       if (!checked.ok || list.participants.some((p) => p.phone === checked.value.phone)) continue;
+      if (list.participants.length >= MAX_LIST_SIZE) break;
       list.participants.push({ id: crypto.randomUUID(), ...checked.value });
       added++;
     }

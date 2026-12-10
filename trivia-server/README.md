@@ -130,7 +130,10 @@ Signed-in organizers only; another organizer's list answers 404 `not-found`.
 | `POST /api/participant-lists` | `{ name }` |
 | `POST /api/participant-lists/:listId/participants` | `{ name, phone }` |
 | `PUT` or `DELETE /api/participant-lists/:listId/participants/:participantId` | `{ name, phone }` for `PUT` |
-| `POST /api/participant-lists/:listId/import` | `{ entries: [{ name, phone }] }`, up to 2mb |
+| `POST /api/participant-lists/:listId/import` | `{ entries: [{ name, phone }] }`, up to 2mb for a signed-in request with the CSRF header, else 100kb |
+
+Names are at most 100 characters and a list holds at most 5,000 participants; the rules are in the
+client domain's `participant-input.ts`. Writers of one list take turns.
 
 ## Database access and migrations
 
