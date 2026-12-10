@@ -101,6 +101,8 @@
       </div>
     </section>
 
+    <app-question-suggestions [gameId]="g.id" [errorMessages]="questionMessages" (saved)="game.set($event)" />
+
     <section class="card rostercard" aria-labelledby="roster-title">
       <h2 id="roster-title">משתתפי המשחק <span class="lime">{{ g.participants.length }}</span></h2>
       <p class="muted">הטלפון של כל משתתף מזהה אותו בהצטרפות. קוד החדר להצטרפות מהדפדפן: <b dir="ltr">{{ g.roomCode }}</b></p>
