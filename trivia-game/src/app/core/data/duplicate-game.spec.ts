@@ -1,4 +1,4 @@
-import { QuestionInput } from '../domain/model';
+import { Question, QuestionInput } from '../domain/model';
 import { MockDataGateway } from './mock-data-gateway';
 
 const question = (text: string): QuestionInput => ({
@@ -9,6 +9,8 @@ const question = (text: string): QuestionInput => ({
   ],
   seconds: 15,
 });
+
+const withoutId = (q: Question) => ({ ...q, id: undefined });
 
 async function withSourceGame() {
   const gateway = new MockDataGateway();
@@ -37,7 +39,7 @@ describe('duplicating a game through the data gateway', () => {
     const result = await gateway.duplicateGame(source.id);
 
     if (!result.ok) throw new Error(result.error);
-    expect(result.game.questions).toEqual(source.questions);
+    expect(result.game.questions.map(withoutId)).toEqual(source.questions.map(withoutId));
     expect(result.game.title).toBe('ערב חידון (עותק)');
     expect(result.game.gameNumber).toBe(source.gameNumber);
     expect(result.game.participants).toEqual([]);
@@ -91,6 +93,17 @@ describe('duplicating a game through the data gateway', () => {
     await gateway.addGameParticipant(copyId, { name: 'יוסי', phone: '052-444-5566' });
 
     expect((await gateway.listGames())[0]).toEqual(source);
+  });
+
+  it('gives every copied question an id of its own', async () => {
+    const { gateway, source } = await withSourceGame();
+
+    const result = await gateway.duplicateGame(source.id);
+
+    if (!result.ok) throw new Error(result.error);
+    const ids = [...source.questions, ...result.game.questions].map((q) => q.id);
+    expect(ids.every(Boolean)).toBe(true);
+    expect(new Set(ids).size).toBe(4);
   });
 
   it('keeps the copy unchanged when the source is edited', async () => {

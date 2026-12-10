@@ -43,6 +43,7 @@ describe('personal question bank through the data gateway', () => {
     expect(result.ok).toBe(true);
     expect(await questionsOf(target)).toEqual([
       {
+        id: expect.any(String),
         text: 'עם מדיה',
         options: ['כן', 'לא'],
         correctIndex: 1,
@@ -64,6 +65,30 @@ describe('personal question bank through the data gateway', () => {
     await gateway.importFromBank(target, [third.id, first.id]);
 
     expect((await questionsOf(target)).map((q) => q.text)).toEqual(['קיימת', 'עם מדיה', 'שלישית']);
+  });
+
+  it('gives imported questions ids of their own, in every game and on every import', async () => {
+    const { gateway, newGame, source, questionsOf } = await setup();
+    await gateway.saveQuestionToBank(source, 0);
+    const [saved] = await gateway.listBankQuestions();
+    const target = await newGame('חדש');
+
+    await gateway.importFromBank(target, [saved.id]);
+    await gateway.importFromBank(target, [saved.id]);
+
+    const ids = [...(await questionsOf(source)), ...(await questionsOf(target))].map((q) => q.id);
+    expect(new Set(ids).size).toBe(4);
+    expect(saved.question.id).toBeUndefined();
+  });
+
+  it('does not store the same content twice just because the ids differ', async () => {
+    const { gateway, source } = await setup();
+    await gateway.addQuestion(source, input('פשוטה'));
+
+    await gateway.saveQuestionToBank(source, 1);
+    await gateway.saveQuestionToBank(source, 2);
+
+    expect(await gateway.listBankQuestions()).toHaveLength(1);
   });
 
   it('keeps the bank independent of the source game', async () => {

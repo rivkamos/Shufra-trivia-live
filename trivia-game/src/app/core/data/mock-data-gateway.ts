@@ -19,6 +19,7 @@ import {
   ParticipantList,
   ImportParticipantsResult,
   ParticipantListResult,
+  Question,
 } from '../domain/model';
 import { MIN_PASSWORD_LENGTH } from '../domain/auth-rules';
 import { DataGateway } from './data-gateway';
@@ -122,7 +123,8 @@ export class MockDataGateway extends DataGateway {
       ),
       gameNumber: source.gameNumber,
       roomCode: this.newRoomCode(),
-      questions: structuredClone(source.questions),
+      // Ids are dropped so the copy gets its own (see toPublic).
+      questions: source.questions.map((q) => structuredClone(withoutId(q))),
       participants: [],
       owner,
     };
@@ -317,7 +319,8 @@ export class MockDataGateway extends DataGateway {
   async saveQuestionToBank(gameId: string, index: number): Promise<BankResult> {
     const found = this.ownGame(gameId, index);
     if (!found.ok) return found;
-    const question = found.game.questions[index];
+    // The bank holds content only; an id belongs to one question in one game.
+    const question = withoutId(found.game.questions[index]);
     const { owner } = found.game;
     if (!this.bank.some((b) => b.owner === owner && sameQuestion(b.question, question)))
       this.bank.push({ id: crypto.randomUUID(), question: structuredClone(question), owner });
@@ -408,6 +411,13 @@ function toPublic(game: OrganizerGame & { owner: string }): OrganizerGame {
   ensureQuestionIds(game);
   const copy: OrganizerGame & { owner?: string } = structuredClone(game);
   delete copy.owner;
+  return copy;
+}
+
+/** The question's content without its identity, for copying. */
+function withoutId(question: Question): Question {
+  const copy = { ...question };
+  delete copy.id;
   return copy;
 }
 
