@@ -2,7 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const ROOT = path.resolve(import.meta.dirname, '..');
+// The argument is for this script's own tests.
+const ROOT = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, '..'));
 const SRC = path.join(ROOT, 'src');
 const CLIENT_DOMAIN = path.resolve(ROOT, '../trivia-game/src/app/core/domain');
 const SEAM = 'core/client-domain.ts';
@@ -41,6 +42,8 @@ for (const from of files) {
     if (from.startsWith('core/') && to.startsWith('features/'))
       fail('core must not depend on features');
     if (isSpec) continue;
+    if (feature(from) && layer(from) === 'domain' && to.startsWith('core/database/'))
+      fail('domain must not use the framework or the database');
     if (layer(from) === 'domain' && ['data', 'api'].includes(layer(to)))
       fail('domain must not import data or api');
     if (layer(from) === 'data' && layer(to) === 'api') fail('data must not import api');

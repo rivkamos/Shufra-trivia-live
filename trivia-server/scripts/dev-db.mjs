@@ -5,7 +5,8 @@ import path from 'node:path';
 import EmbeddedPostgres from 'embedded-postgres';
 import pg from 'pg';
 
-const url = process.env.DATABASE_URL ? new URL(process.env.DATABASE_URL) : undefined;
+// URL.parse answers null instead of throwing an error that quotes the string, password included.
+const url = process.env.DATABASE_URL ? URL.parse(process.env.DATABASE_URL) : undefined;
 if (!url?.username || !url.password || url.pathname.length < 2) {
   console.error(
     'Set DATABASE_URL to postgres://user:password@localhost:port/database (see .env.example)',

@@ -35,6 +35,13 @@ export class PgDatabase implements Database, OnApplicationShutdown {
   async transaction<T>(work: (tx: Queryable) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
     let broken = false;
+    // The pool stops listening while a client is checked out; without this, a connection dropped
+    // between two queries would crash the process.
+    const onError = (error: Error): void => {
+      broken = true;
+      new Logger(PgDatabase.name).error(error.message);
+    };
+    client.on('error', onError);
     try {
       await client.query('BEGIN');
       const result = await work(queryable(client));
@@ -44,6 +51,7 @@ export class PgDatabase implements Database, OnApplicationShutdown {
       await client.query('ROLLBACK').catch(() => (broken = true));
       throw error;
     } finally {
+      client.removeListener('error', onError);
       client.release(broken);
     }
   }
