@@ -94,7 +94,7 @@
         </ol>
         @if (g.questions.length > 0) {
           <div class="center">
-            <a class="pillbtn" [routerLink]="['/organizer/games', g.id, 'host']">הפעלת המשחק</a>
+            <a class="smallbtn" data-launch [routerLink]="['/organizer/games', g.id, 'host']">הפעלת המשחק</a>
           </div>
         }
         <p><a class="linkbtn" routerLink="/organizer">חזרה לאזור המארגן</a></p>
