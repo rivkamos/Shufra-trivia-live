@@ -4,6 +4,7 @@ import { Argon2PasswordHasher } from './data/argon2-password-hasher';
 import { PgOrganizerRepository } from './data/pg-organizer-repository';
 import { Accounts } from './domain/accounts';
 import { LoginLimiter } from './domain/login-limiter';
+import { SignUpLimiter } from './domain/sign-up-limiter';
 import { ORGANIZERS, type OrganizerRepository } from './domain/organizer-repository';
 import { PASSWORD_HASHER, type PasswordHasher } from './domain/password-hasher';
 
@@ -19,6 +20,7 @@ import { PASSWORD_HASHER, type PasswordHasher } from './domain/password-hasher';
       inject: [ORGANIZERS, PASSWORD_HASHER],
     },
     { provide: LoginLimiter, useFactory: () => new LoginLimiter() },
+    { provide: SignUpLimiter, useFactory: () => new SignUpLimiter() },
   ],
 })
 export class AuthModule {}

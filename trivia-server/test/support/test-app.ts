@@ -1,7 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
 import { createApp } from '../../src/app';
+import type { AppConfig } from '../../src/config/env';
 import { CSRF_HEADER } from '../../src/core/client-domain';
 import { MIGRATIONS_DIR, runMigrations } from '../../src/core/database/migrator';
+import { SignUpLimiter } from '../../src/features/auth/domain/sign-up-limiter';
 import { createTestDatabase, type TestDatabase } from './test-database';
 
 export interface TestResponse {
@@ -72,10 +74,10 @@ function createClient(baseUrl: string): TestClient {
 }
 
 /** The real application on its own migrated database, listening on a free port. */
-export async function startTestApp(): Promise<TestApp> {
+export async function startTestApp(config: Partial<AppConfig> = {}): Promise<TestApp> {
   const database = await createTestDatabase();
   await runMigrations(database.url, MIGRATIONS_DIR);
-  const app = await createApp({ databaseUrl: database.url, port: 0 }, { logger: false });
+  const app = await createApp({ databaseUrl: database.url, port: 0, ...config }, { logger: false });
   await app.listen(0, '127.0.0.1');
   const baseUrl = await app.getUrl();
   let organizers = 0;
@@ -86,6 +88,8 @@ export async function startTestApp(): Promise<TestApp> {
     client: () => createClient(baseUrl),
     async signedInClient(email = `organizer-${++organizers}@example.com`) {
       const client = createClient(baseUrl);
+      // Test accounts all come from one address; the sign-up limit is not what they test.
+      app.get(SignUpLimiter).forget('127.0.0.1');
       const response = await client.post('/api/auth/signup', { email, password: 'test-pass-1' });
       if (response.status !== 201) throw new Error(`sign-up failed: ${response.status}`);
       return Object.assign(client, { email });

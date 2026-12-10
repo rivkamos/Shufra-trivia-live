@@ -15,6 +15,8 @@ export async function createApp(
 ): Promise<INestApplication> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(config), options);
   app.useBodyParser('json', { limit: MAX_JSON_BODY });
+  // Decides whose address request.ip is, which the rate limits count by.
+  app.set('trust proxy', config.trustProxy ?? false);
   // The client's dev proxy forwards /api, so both share one origin.
   app.setGlobalPrefix('api', { exclude: ['health'] });
   app.enableShutdownHooks();

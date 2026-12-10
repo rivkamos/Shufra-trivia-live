@@ -20,7 +20,8 @@ curl http://localhost:3000/health
 `503 {"status":"error","database":"down"}` when Postgres does not answer.
 
 Configuration comes from environment variables only (`.env` is loaded by the npm scripts):
-`DATABASE_URL` (required), `PORT` (default 3000) and `COOKIE_SECURE` (default `true`; see below).
+`DATABASE_URL` (required), `PORT` (default 3000), `COOKIE_SECURE` (default `true`) and `TRUST_PROXY`
+(default off); see below for the last two.
 
 ## Scripts
 
@@ -72,7 +73,7 @@ Every route is under `/api` (`/health` is not), so the client's dev proxy keeps 
 
 | Route | Answers |
 | --- | --- |
-| `POST /api/auth/signup` | 201; 400 `invalid-input`; 409 `duplicate-email` |
+| `POST /api/auth/signup` | 201; 400 `invalid-input`; 409 `duplicate-email`; 429 `too-many-attempts` |
 | `POST /api/auth/login` | 200; 400 `invalid-input`; 401 `invalid-credentials`; 429 `too-many-attempts` |
 | `POST /api/auth/logout` | 204 |
 | `GET /api/auth/me` | 200; 401 `not-signed-in` |
@@ -85,8 +86,22 @@ Success bodies are `{ "ok": true, "organizer": { "email" } }`, refusals `{ "ok":
   routes, or gets 403 `csrf`. Do not enable CORS: that is what stops other sites from sending it.
 - `COOKIE_SECURE=false` is only for plain-HTTP development from another device. Browsers accept the
   secure cookie on `http://localhost`.
-- Failed logins are limited per email and address (5) and per address (30) in 15 minutes, in memory.
-  Behind a reverse proxy every client has the proxy's address until `trust proxy` is configured.
+- Failed logins are limited per email and address (5) and per address (30) in 15 minutes, and
+  sign-ups per address (20). The counters are in memory, at most 10,000 per limiter.
+
+### Behind a reverse proxy
+
+The limits count by client address. Behind a proxy (the Angular dev proxy, or the one that serves the
+client and the API on one origin in production) every request comes from the proxy, so all clients
+share one limit until you set `TRUST_PROXY` to what may name the client in `X-Forwarded-For`:
+
+- a list of the proxy's addresses or subnets, or `loopback`, `linklocal`, `uniquelocal`. Use
+  `TRUST_PROXY=loopback` with the dev proxy (`proxy.conf.json` has `xfwd`) or a proxy on this machine;
+- or the number of proxies in front, only if the server cannot be reached except through them.
+
+The proxy must set or append `X-Forwarded-For` (nginx:
+`proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`). Leave it off without a proxy:
+otherwise any client can type a new address for each attempt.
 
 A protected route:
 

@@ -1,7 +1,16 @@
-import { ChangeDetectionStrategy, Component, PendingTasks, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  PendingTasks,
+  inject,
+  linkedSignal,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { DataGateway } from '../../../core/data/data-gateway';
+import { SERVER_UNREACHABLE, ServerStatus } from '../../../core/data/server-status';
 import { MIN_PASSWORD_LENGTH } from '../../../core/domain/auth-rules';
 import { AuthError, AuthResult } from '../../../core/domain/model';
 
@@ -10,10 +19,8 @@ export const AUTH_MESSAGES: Record<AuthError, string> = {
   'invalid-credentials': 'האימייל או הסיסמה שגויים. נסו שוב.',
   'duplicate-email': 'כבר קיים חשבון עם האימייל הזה. נסו להתחבר, גם עם Google.',
   'invalid-input': `יש להזין אימייל תקין וסיסמה של ${MIN_PASSWORD_LENGTH} תווים לפחות.`,
-  'too-many-attempts': 'יותר מדי ניסיונות התחברות. נסו שוב בעוד כמה דקות.',
+  'too-many-attempts': 'יותר מדי ניסיונות. נסו שוב בעוד כמה דקות.',
 };
-
-export const SERVER_UNREACHABLE = 'לא הצלחנו להתחבר לשרת. נסו שוב.';
 
 @Component({
   selector: 'app-home',
@@ -26,17 +33,25 @@ export class Home {
   private readonly gateway = inject(DataGateway);
   private readonly router = inject(Router);
   private readonly pendingTasks = inject(PendingTasks);
+  private readonly server = inject(ServerStatus);
   protected readonly offersGoogle = this.gateway.supportsGoogleLogin;
 
   protected readonly mode = signal<'login' | 'signup'>('login');
   protected readonly email = signal('');
   protected readonly password = signal('');
-  protected readonly error = signal<string | undefined>(undefined);
+  protected readonly error = linkedSignal<string | undefined>(() =>
+    this.server.unreachable() ? SERVER_UNREACHABLE : undefined,
+  );
   protected readonly busy = signal(false);
   protected readonly signedInAs = signal<string | undefined>(undefined);
 
   constructor() {
-    this.gateway.currentOrganizer().then((o) => this.signedInAs.set(o?.email));
+    this.gateway.currentOrganizer().then(
+      (o) => this.signedInAs.set(o?.email),
+      () => this.error.set(SERVER_UNREACHABLE),
+    );
+    // The guard's report is about this visit only.
+    inject(DestroyRef).onDestroy(() => this.server.unreachable.set(false));
   }
 
   protected switchMode(): void {
@@ -80,6 +95,9 @@ export class Home {
   }
 
   protected enter(): void {
+    // Cleared first, so that a guard that fails again shows the message again.
+    this.error.set(undefined);
+    this.server.unreachable.set(false);
     this.router.navigateByUrl('/organizer');
   }
 }
