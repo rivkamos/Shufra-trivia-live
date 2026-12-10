@@ -30,7 +30,7 @@
     <button class="pillbtn" (click)="joinedAs.set(undefined)">חזרה</button>
   } @else {
     @let s = state()!;
-    <div class="center muted">שלום {{ joinedAs() }} 👋</div>
+    <div class="center muted">שלום {{ myRow(s)?.name ?? joinedAs() }} 👋</div>
     @switch (s.phase) {
       @case ('lobby') {
         <h2 class="center">מחכים שהמשחק יתחיל…</h2>

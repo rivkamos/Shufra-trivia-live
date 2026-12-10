@@ -90,7 +90,7 @@ export class MockDataGateway extends DataGateway {
     if (!game) return { ok: false, error: 'not-found' };
     const built = buildQuestion(input);
     if (!built.ok) return built;
-    game.questions.push(built.question);
+    game.questions.push({ id: crypto.randomUUID(), ...built.question });
     return { ok: true, game: toPublic(game) };
   }
 
@@ -103,7 +103,7 @@ export class MockDataGateway extends DataGateway {
     if (!found.ok) return found;
     const built = buildQuestion(input);
     if (!built.ok) return built;
-    found.game.questions[index] = built.question;
+    found.game.questions[index] = { id: found.game.questions[index].id, ...built.question };
     return { ok: true, game: toPublic(found.game) };
   }
 
@@ -147,6 +147,7 @@ export class MockDataGateway extends DataGateway {
   async getPlayableGame(gameId: string): Promise<Game | undefined> {
     const game = this.games.find((g) => g.id === gameId && g.owner === this.session?.email);
     if (!game || game.questions.length === 0) return undefined;
+    ensureQuestionIds(game);
     const [first, ...rest] = structuredClone(game.questions);
     return {
       id: game.id,
@@ -259,6 +260,32 @@ export class MockDataGateway extends DataGateway {
     return { ok: true, game: toPublic(game) };
   }
 
+  async updateGameParticipant(
+    gameId: string,
+    phone: string,
+    input: ParticipantInput,
+  ): Promise<GameRosterResult> {
+    if (!this.session) return { ok: false, error: 'not-signed-in' };
+    const game = this.games.find((g) => g.id === gameId && g.owner === this.session?.email);
+    const person = game?.participants.find((p) => p.phone === normalizePhone(phone));
+    if (!game || !person) return { ok: false, error: 'not-found' };
+    const checked = checkParticipant(input);
+    if (!checked.ok) return checked;
+    if (game.participants.some((p) => p !== person && p.phone === checked.value.phone))
+      return { ok: false, error: 'duplicate-phone' };
+    Object.assign(person, checked.value);
+    return { ok: true, game: toPublic(game) };
+  }
+
+  async removeGameParticipant(gameId: string, phone: string): Promise<GameRosterResult> {
+    if (!this.session) return { ok: false, error: 'not-signed-in' };
+    const game = this.games.find((g) => g.id === gameId && g.owner === this.session?.email);
+    const index = game?.participants.findIndex((p) => p.phone === normalizePhone(phone)) ?? -1;
+    if (!game || index < 0) return { ok: false, error: 'not-found' };
+    game.participants.splice(index, 1);
+    return { ok: true, game: toPublic(game) };
+  }
+
   getGame(): Promise<Game> {
     return Promise.resolve({
       id: 'demo',
@@ -293,9 +320,20 @@ const PHONE_PATTERN = /^\+?(?=(?:\D*\d){7,15}\D*$)[\d\s\-()]+$/;
 
 /** A copy without the owner, so callers cannot mutate stored state. */
 function toPublic(game: OrganizerGame & { owner: string }): OrganizerGame {
+  ensureQuestionIds(game);
   const copy: OrganizerGame & { owner?: string } = structuredClone(game);
   delete copy.owner;
   return copy;
+}
+
+/** Gives every stored question a unique id, however it was put in the game. */
+function ensureQuestionIds(game: OrganizerGame): void {
+  const seen = new Set<string>();
+  game.questions = game.questions.map((q) => {
+    const unique = q.id && !seen.has(q.id) ? q : { ...q, id: crypto.randomUUID() };
+    seen.add(unique.id!);
+    return unique;
+  });
 }
 
 /** Trims the name and normalizes the phone, or says why the input is not acceptable. */

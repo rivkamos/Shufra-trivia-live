@@ -1,0 +1,17 @@
+:host { display: block; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+.head { display: flex; justify-content: space-between; align-items: center; }
+h3 { margin: 18px 0 8px; font-family: var(--font-display); }
+ol, ul { padding-inline-start: 20px; display: grid; gap: 10px; margin-bottom: 12px; }
+li { overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+fieldset { border: 0; padding: 0; display: grid; gap: 8px; }
+.answerrow { display: flex; align-items: center; gap: 10px; }
+.answerrow input[type='checkbox'] { width: 26px; height: 26px; flex: none; accent-color: var(--lime); }
+.answerrow input:not([type='checkbox']) { flex: 1; min-width: 0; }
+.joinform { gap: 10px; }
+.joinform input:not([type='checkbox']) { font-size: 16px; padding: 8px 10px; min-width: 0; }
+/* Outline only: the screen keeps its single glowing primary button. */
+.livebtn { background: transparent; color: var(--text); border: 2px solid var(--text); border-radius: 99px; padding: 4px 14px; min-height: 34px; font-size: 14px; font-weight: 700; }
+.livebtn:hover:not(:disabled) { border-color: var(--lime); color: var(--lime); }
+.livebtn:disabled { opacity: 0.4; cursor: not-allowed; }
+.livebtn.danger { border-color: #ff8a8a; color: #ff8a8a; }

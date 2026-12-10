@@ -213,4 +213,25 @@ describe('Phone screen: joining by phone number', () => {
     fixture.detectChanges();
     expect(el.querySelector('.score')?.textContent?.trim()).toBe('1000');
   });
+
+  it('a browser player the host renames stays on the game and sees the new name', async () => {
+    const { el, fixture, type, submit, roomCode, core } = await open();
+    el.querySelector<HTMLButtonElement>('[data-mode-name]')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await type('input[name=room]', roomCode);
+    await type('input[name=name]', 'דנה כהן');
+    await submit();
+    core.updateParticipant('050-1234567', { name: 'דנה לוי', phone: '050-1234567' });
+    // Someone else is then added under the old name; this tab must keep answering as itself.
+    core.addParticipant({ name: 'דנה כהן', phone: '+972507654321' });
+    fixture.detectChanges();
+    expect(el.textContent).toContain('שלום דנה לוי');
+    core.start();
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('button.ans')!.click();
+    core.close();
+    fixture.detectChanges();
+    expect(core.state().leaderboard).toEqual([expect.objectContaining({ score: 1000 })]);
+  });
 });

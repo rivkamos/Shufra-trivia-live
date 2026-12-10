@@ -1,6 +1,7 @@
 import { AnswerChannel, AnswerRejection, ChannelMessage } from './answer-channel';
 import { normalizePhone } from './phone-number';
 import { playerIdForName } from './player-identity';
+import { isParticipantEvent } from './participant-event';
 import { Game, LeaderboardRow, Participant, Question, Phase, PublicState } from './model';
 
 /** Correct answer: base points plus up to MAX_SPEED_BONUS, scaled by the time left when answered. */
@@ -28,6 +29,21 @@ export interface GameCoreOptions {
   questionSeconds?: number;
 }
 
+interface RosterEntry {
+  name: string;
+  phone: string;
+  /** The player id this entry plays under; stays put when the phone or name is corrected. */
+  id: string;
+}
+
+interface RemovedEntry {
+  name: string;
+  id: string;
+  joined: boolean;
+  /** Other numbers the host had assigned to this entry. */
+  numbers: string[];
+}
+
 /**
  * Game core: all rules, no UI and no transport. Listens to an answer channel,
  * broadcasts a public snapshot after every change.
@@ -45,8 +61,14 @@ export class GameCore {
   private readonly ignoredPhones = new Set<string>();
   /** Phones the host assigned to a name; they resolve like roster phones. */
   private readonly assignedPhones = new Map<string, string>();
-  /** Roster phone -> player id, when the host gave that roster entry to a caller on another number. */
-  private readonly rosterAliases = new Map<string, string>();
+  /** The roster as it stands now; the host may change it while the game runs. */
+  private readonly roster: RosterEntry[] = [];
+  /** Entries the host removed, so adding the same person back restores their id and score. */
+  private readonly removed = new Map<string, RemovedEntry>();
+  /** Typed browser name -> the player id it joined as, so a renamed participant keeps answering. */
+  private readonly typedNames = new Map<string, string>();
+  /** The questions in playing order; those not shown yet may change while the game runs. */
+  private questions: Question[];
   private readonly answers = new Map<string, { index: number; at: number }>(); // player id -> zero-based option + answer time
   private readonly listeners = new Set<(s: PublicState) => void>();
   private readonly unsubscribe: () => void;
@@ -66,13 +88,16 @@ export class GameCore {
   ) {
     this.clock = options.clock ?? realClock;
     this.defaultSeconds = options.questionSeconds ?? DEFAULT_QUESTION_SECONDS;
+    this.questions = [game.question, ...(game.followUpQuestions ?? [])];
+    for (const p of game.participants) {
+      const phone = normalizePhone(p.phone) ?? p.phone;
+      this.roster.push({ name: p.name, phone: p.phone, id: phone });
+    }
     this.unsubscribe = channel.subscribe((m) => this.handle(m));
   }
 
   private get current(): Question {
-    return this.questionIndex === 0
-      ? this.game.question
-      : this.game.followUpQuestions![this.questionIndex - 1];
+    return this.questions[this.questionIndex];
   }
 
   /** The current question's own timer, else the game default. */
@@ -90,10 +115,11 @@ export class GameCore {
       title: game.title,
       gameNumber: game.gameNumber,
       roomCode: game.roomCode,
-      roster: game.participants.map((p) => ({
-        ...p,
-        joined: this.players.has(this.rosterPlayerId(p)),
-        playerId: this.rosterPlayerId(p),
+      roster: this.roster.map((p) => ({
+        name: p.name,
+        phone: p.phone,
+        joined: this.players.has(p.id),
+        playerId: p.id,
       })),
       joined: [...this.players.values()],
       unknownCallers: [...this.unknownCallers],
@@ -110,7 +136,8 @@ export class GameCore {
         this.phase === 'closed' || this.phase === 'board' ? this.current.correctIndex : undefined,
       durationSeconds: timed ? this.durationSeconds : undefined,
       endsAt: timed ? this.endsAt : undefined,
-      answeredCount: this.answers.size,
+      // A removed participant's answer is kept (it comes back with them) but not counted.
+      answeredCount: [...this.answers.keys()].filter((id) => this.players.has(id)).length,
       leaderboard: this.leaderboard(),
       hasNext: this.hasNextQuestion(),
       winners:
@@ -156,7 +183,7 @@ export class GameCore {
   /** Moves from the board to the next question, keeping cumulative scores. */
   nextQuestion(): void {
     if (this.phase !== 'board') return;
-    if (this.questionIndex >= (this.game.followUpQuestions?.length ?? 0)) return;
+    if (!this.hasNextQuestion()) return;
     this.questionIndex++;
     this.answers.clear();
     this.settled = false;
@@ -171,7 +198,90 @@ export class GameCore {
   }
 
   hasNextQuestion(): boolean {
-    return this.questionIndex < (this.game.followUpQuestions?.length ?? 0);
+    return this.questionIndex < this.questions.length - 1;
+  }
+
+  /** How many questions were already put up (the open one included); those are frozen. */
+  private get shownCount(): number {
+    return this.phase === 'lobby' ? 0 : this.questionIndex + 1;
+  }
+
+  /** Ids of the questions already put up: editing, deleting or moving them has no effect. */
+  shownQuestionIds(): string[] {
+    return this.questions.slice(0, this.shownCount).flatMap((q) => (q.id ? [q.id] : []));
+  }
+
+  /**
+   * Host action: the game's questions changed. Shown questions stay exactly as they were played;
+   * the others are replaced by the rest of the new list, in its order. Without ids, position decides.
+   */
+  setQuestions(questions: readonly Question[]): void {
+    if (this.phase === 'finished') return;
+    const shown = this.questions.slice(0, this.shownCount);
+    const ids = new Set(this.shownQuestionIds());
+    const byId = [...shown, ...questions].every((q) => q.id !== undefined);
+    const upcoming = byId
+      ? questions.filter((q) => !ids.has(q.id!))
+      : questions.slice(shown.length);
+    if (shown.length + upcoming.length === 0) return;
+    this.questions = [...shown, ...structuredClone(upcoming)];
+    this.publish();
+  }
+
+  /** Host action: a new roster entry, recognised from this moment on. */
+  addParticipant(participant: Participant): void {
+    const phone = normalizePhone(participant.phone);
+    if (!phone || this.entryByPhone(phone)) return;
+    const { name } = participant;
+    const before = this.removed.get(phone);
+    const restored = before?.name === name ? before : undefined;
+    // An id that never scored may have been handed to someone else since the removal.
+    const oldId =
+      restored && !this.players.has(restored.id) && !this.roster.some((e) => e.id === restored.id)
+        ? restored.id
+        : undefined;
+    const entry: RosterEntry = {
+      name,
+      phone: participant.phone,
+      id: oldId ?? this.existingPlayerFor(phone, name) ?? this.freeId(phone),
+    };
+    this.removed.delete(phone);
+    this.roster.push(entry);
+    if (restored?.joined) this.players.set(entry.id, name);
+    this.recognise(entry, phone);
+    for (const number of restored?.numbers ?? []) this.restoreNumber(entry, number);
+    this.publish();
+  }
+
+  /** Host action: corrects the entry holding `oldPhone`. Its player, score and answer stay with it. */
+  updateParticipant(oldPhone: string, participant: Participant): void {
+    const from = normalizePhone(oldPhone);
+    const to = normalizePhone(participant.phone);
+    if (!from || !to) return;
+    const entry = this.entryByPhone(from);
+    if (!entry || (from !== to && this.entryByPhone(to))) return;
+    if (from !== to && this.assignedPhones.get(from) === entry.id) this.assignedPhones.delete(from);
+    entry.name = participant.name;
+    entry.phone = participant.phone;
+    if (!this.hasHistory(entry.id)) {
+      entry.id = this.existingPlayerFor(to, entry.name) ?? entry.id;
+    }
+    if (this.players.has(entry.id)) this.players.set(entry.id, entry.name);
+    this.recognise(entry, to);
+    this.publish();
+  }
+
+  /** Host action: takes the entry off the roster and the board. Other players are untouched. */
+  removeParticipant(rawPhone: string): void {
+    const phone = normalizePhone(rawPhone);
+    const entry = phone ? this.entryByPhone(phone) : undefined;
+    if (!phone || !entry) return;
+    this.roster.splice(this.roster.indexOf(entry), 1);
+    const joined = this.players.delete(entry.id);
+    const numbers = [...this.assignedPhones].filter(([, id]) => id === entry.id).map(([n]) => n);
+    for (const number of numbers) this.assignedPhones.delete(number);
+    this.removed.set(phone, { name: entry.name, id: entry.id, joined, numbers });
+    this.publish();
   }
 
   dispose(): void {
@@ -195,6 +305,8 @@ export class GameCore {
   }
 
   private handle(message: ChannelMessage): void {
+    // Anything on the channel may come from another window: act only on well-formed events.
+    if (!isParticipantEvent(message)) return;
     if (message.type === 'sync') {
       if (message.roomCode.trim() === this.game.roomCode) this.publish();
     } else if (message.type === 'join') {
@@ -202,7 +314,9 @@ export class GameCore {
       if (message.phone !== undefined) return this.joinByPhone(message.phone);
       const name = (message.name ?? '').trim();
       if (!name) return;
-      this.players.set(this.idForName(name), name);
+      const id = this.idForName(name);
+      this.typedNames.set(name, id);
+      this.players.set(id, this.roster.find((e) => e.id === id)?.name ?? name);
       this.publish();
     } else if (message.type === 'answer') {
       if (message.phone !== undefined) return this.answerByPhone(message.phone, message.option);
@@ -210,15 +324,70 @@ export class GameCore {
     }
   }
 
-  private rosterPlayerId(entry: Participant): string {
-    const phone = normalizePhone(entry.phone) ?? entry.phone;
-    return this.rosterAliases.get(phone) ?? phone;
+  private entryByPhone(phone: string): RosterEntry | undefined {
+    return this.roster.find((p) => normalizePhone(p.phone) === phone);
+  }
+
+  private hasHistory(id: string): boolean {
+    return this.players.has(id) || this.totals.has(id) || this.answers.has(id);
+  }
+
+  /** `base` itself, unless an entry or a player already goes by it (e.g. a corrected-away number). */
+  private freeId(base: string): string {
+    const taken = (id: string) => this.hasHistory(id) || this.roster.some((e) => e.id === id);
+    let id = base;
+    for (let n = 2; taken(id); n++) id = `${base}#${n}`;
+    return id;
+  }
+
+  /**
+   * A player already on the line who turns out to be this roster entry: the one the host assigned
+   * to this number, or the only off-roster player under a name the roster holds once.
+   */
+  private existingPlayerFor(phone: string, name: string): string | undefined {
+    const free = (id: string) => !this.roster.some((e) => e.id === id);
+    const assigned = this.assignedPhones.get(phone);
+    if (assigned !== undefined && free(assigned)) return assigned;
+    if (this.roster.some((e) => e.name === name && normalizePhone(e.phone) !== phone))
+      return undefined;
+    return [...this.players].find(([id, joinedName]) => joinedName === name && free(id))?.[0];
+  }
+
+  /** The host put `phone` on the roster: a caller waiting (or ignored) on it gets in now. */
+  private recognise(entry: RosterEntry, phone: string): void {
+    this.assignedPhones.delete(phone);
+    if (this.players.has(entry.id)) this.players.set(entry.id, entry.name);
+    const pending = this.unknownCallers.indexOf(phone);
+    const wasIgnored = this.ignoredPhones.delete(phone);
+    if (pending < 0 && !wasIgnored) return;
+    if (pending >= 0) this.unknownCallers.splice(pending, 1);
+    this.players.set(entry.id, entry.name);
+    this.sendJoined(phone, entry.name, entry.id);
+  }
+
+  /** Gives a re-added entry back a number assigned to it, unless the host has since reused it. */
+  private restoreNumber(entry: RosterEntry, number: string): void {
+    if (this.assignedPhones.has(number) || this.ignoredPhones.has(number)) return;
+    if (this.entryByPhone(number)) return;
+    this.assignedPhones.set(number, entry.id);
+    const pending = this.unknownCallers.indexOf(number);
+    if (pending < 0) return;
+    this.unknownCallers.splice(pending, 1);
+    this.players.set(entry.id, entry.name);
+    this.sendJoined(number, entry.name, entry.id);
+  }
+
+  private sendJoined(phone: string, name: string, id: string): void {
+    this.channel.send({ type: 'joined', phone, name, ...(id === phone ? {} : { playerId: id }) });
   }
 
   private idForName(name: string): string {
-    const entryIds = this.game.participants
-      .filter((p) => p.name === name)
-      .map((p) => this.rosterPlayerId(p));
+    const entryIds = this.roster.filter((p) => p.name === name).map((p) => p.id);
+    // The earlier binding holds while that player keeps the name, or no roster entry has taken it.
+    const bound = this.typedNames.get(name);
+    if (bound !== undefined && this.players.has(bound)) {
+      if (this.players.get(bound) === name || entryIds.length === 0) return bound;
+    }
     const players = [...this.players].map(([id, joinedName]) => ({ id, name: joinedName }));
     return playerIdForName(name, entryIds, players);
   }
@@ -243,10 +412,12 @@ export class GameCore {
   /** The player a phone stands for: the roster, or what the host assigned an unknown caller to. */
   private playerForPhone(phone: string | undefined): { id: string; name: string } | undefined {
     if (!phone) return undefined;
-    const entry = this.game.participants.find((p) => normalizePhone(p.phone) === phone);
-    if (entry) return { id: this.rosterPlayerId(entry), name: entry.name };
-    const name = this.assignedPhones.get(phone);
-    return name === undefined ? undefined : { id: phone, name };
+    const entry = this.entryByPhone(phone);
+    if (entry) return { id: entry.id, name: entry.name };
+    const id = this.assignedPhones.get(phone);
+    if (id === undefined) return undefined;
+    const name = this.roster.find((e) => e.id === id)?.name ?? this.players.get(id);
+    return name === undefined ? undefined : { id, name };
   }
 
   /**
@@ -260,24 +431,27 @@ export class GameCore {
     const phone = normalizePhone(String(rawPhone));
     const name = rawName.trim();
     if (!phone || !name || !this.unknownCallers.includes(phone)) return false;
-    const entries = this.game.participants.filter((p) => p.name === name);
+    const entries = this.roster.filter((p) => p.name === name);
+    let id: string;
     if (entries.length > 0) {
       const wanted = rosterPhone === undefined ? undefined : normalizePhone(rosterPhone);
       const entry = entries.find(
         (p) =>
-          (wanted === undefined || normalizePhone(p.phone) === wanted) &&
-          !this.players.has(this.rosterPlayerId(p)),
+          (wanted === undefined || normalizePhone(p.phone) === wanted) && !this.players.has(p.id),
       );
       if (!entry) return false;
-      this.rosterAliases.set(normalizePhone(entry.phone) ?? entry.phone, phone);
+      if (entry.id !== phone) entry.id = this.freeId(phone);
+      id = entry.id;
     } else if ([...this.players.values()].includes(name)) {
       return false;
+    } else {
+      id = this.freeId(phone);
     }
     this.unknownCallers.splice(this.unknownCallers.indexOf(phone), 1);
-    this.assignedPhones.set(phone, name);
-    this.players.set(phone, name);
+    this.assignedPhones.set(phone, id);
+    this.players.set(id, name);
     this.publish();
-    this.channel.send({ type: 'joined', phone, name });
+    this.sendJoined(phone, name, id);
     return true;
   }
 
@@ -332,7 +506,7 @@ export class GameCore {
     const { id, name } = player;
     this.players.set(id, name);
     this.publish();
-    this.channel.send({ type: 'joined', phone, name, ...(id === phone ? {} : { playerId: id }) });
+    this.sendJoined(phone, name, id);
   }
 
   private leaderboard(): LeaderboardRow[] {

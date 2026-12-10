@@ -85,4 +85,12 @@ export abstract class DataGateway {
   abstract attachListToGame(gameId: string, listId: string): Promise<GameRosterResult>;
   /** Adds one participant directly to the game's roster, with the same checks as a list entry. */
   abstract addGameParticipant(gameId: string, input: ParticipantInput): Promise<GameRosterResult>;
+  /** Replaces the roster entry holding `phone`, with the same checks; its own phone is no duplicate. */
+  abstract updateGameParticipant(
+    gameId: string,
+    phone: string,
+    input: ParticipantInput,
+  ): Promise<GameRosterResult>;
+  /** Takes the entry holding `phone` off the game's roster. Saved lists are not touched. */
+  abstract removeGameParticipant(gameId: string, phone: string): Promise<GameRosterResult>;
 }
