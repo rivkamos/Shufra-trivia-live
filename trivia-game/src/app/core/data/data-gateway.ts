@@ -1,6 +1,9 @@
 import {
   AddQuestionResult,
   AuthResult,
+  BankImportResult,
+  BankQuestion,
+  BankResult,
   CreateGameResult,
   QuestionInput,
   Game,
@@ -91,4 +94,16 @@ export abstract class DataGateway {
   abstract attachListToGame(gameId: string, listId: string): Promise<GameRosterResult>;
   /** Adds one participant directly to the game's roster, with the same checks as a list entry. */
   abstract addGameParticipant(gameId: string, input: ParticipantInput): Promise<GameRosterResult>;
+  /**
+   * Copies the question at `index` into the organizer's personal bank.
+   * A question already there with identical content is not stored again.
+   */
+  abstract saveQuestionToBank(gameId: string, index: number): Promise<BankResult>;
+  /** The signed-in organizer's bank, oldest first (empty when signed out). */
+  abstract listBankQuestions(): Promise<BankQuestion[]>;
+  /**
+   * Appends copies of the chosen bank questions to the game, in bank order.
+   * All or nothing: an id that is not in the organizer's bank imports none.
+   */
+  abstract importFromBank(gameId: string, bankIds: string[]): Promise<BankImportResult>;
 }

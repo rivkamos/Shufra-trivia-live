@@ -78,12 +78,16 @@
                   <button class="smallbtn" type="button" data-cancel-delete (click)="cancelDelete()">ביטול</button>
                 </div>
               } @else {
+                @let saved = questionBank.contains(q);
                 <div class="rowactions">
                   <button class="smallbtn" type="button" [attr.data-up]="$index" [disabled]="$first"
                           [attr.aria-label]="'הזזת שאלה ' + ($index + 1) + ' למעלה'" (click)="move($index, 'up')">▲</button>
                   <button class="smallbtn" type="button" [attr.data-down]="$index" [disabled]="$last"
                           [attr.aria-label]="'הזזת שאלה ' + ($index + 1) + ' למטה'" (click)="move($index, 'down')">▼</button>
                   <button class="smallbtn" type="button" [attr.data-edit]="$index" (click)="startEdit($index)">עריכה</button>
+                  <button class="smallbtn" type="button" [attr.data-bank-save]="$index" [disabled]="saved"
+                          [attr.aria-label]="(saved ? 'כבר במאגר: שאלה ' : 'שמירה למאגר: שאלה ') + ($index + 1)"
+                          (click)="questionBank.save($index)">{{ saved ? 'במאגר ✓' : 'שמירה למאגר' }}</button>
                   <button class="smallbtn" type="button" [attr.data-delete]="$index" (click)="askDelete($index)">מחיקה</button>
                 </div>
               }
@@ -100,6 +104,8 @@
         <p><a class="linkbtn" routerLink="/organizer">חזרה לאזור המארגן</a></p>
       </div>
     </section>
+
+    <app-question-bank #questionBank [gameId]="gameId" (imported)="game.set($event)" />
 
     <section class="card rostercard" aria-labelledby="roster-title">
       <h2 id="roster-title">משתתפי המשחק <span class="lime">{{ g.participants.length }}</span></h2>

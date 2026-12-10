@@ -1,8 +1,12 @@
+import { sameQuestion } from '../domain/question-bank';
 import { buildQuestion } from '../domain/question-validation';
 import { normalizePhone } from '../domain/phone-number';
 import {
   AddQuestionResult,
   AuthResult,
+  BankImportResult,
+  BankQuestion,
+  BankResult,
   CreateGameResult,
   QuestionInput,
   Game,
@@ -30,6 +34,7 @@ export class MockDataGateway extends DataGateway {
   private session?: Organizer;
   private readonly games: (OrganizerGame & { owner: string })[] = [];
   private readonly lists: (ParticipantList & { owner: string })[] = [];
+  private readonly bank: (BankQuestion & { owner: string })[] = [];
 
   /** `googleEmail` is the identity the mocked Google sign-in always returns. */
   constructor(private readonly googleEmail = 'demo.organizer@gmail.com') {
@@ -274,6 +279,32 @@ export class MockDataGateway extends DataGateway {
     if (game.participants.some((p) => p.phone === checked.value.phone))
       return { ok: false, error: 'duplicate-phone' };
     game.participants.push(checked.value);
+    return { ok: true, game: toPublic(game) };
+  }
+
+  async saveQuestionToBank(gameId: string, index: number): Promise<BankResult> {
+    const found = this.ownGame(gameId, index);
+    if (!found.ok) return found;
+    const question = found.game.questions[index];
+    const { owner } = found.game;
+    if (!this.bank.some((b) => b.owner === owner && sameQuestion(b.question, question)))
+      this.bank.push({ id: crypto.randomUUID(), question: structuredClone(question), owner });
+    return { ok: true, bank: await this.listBankQuestions() };
+  }
+
+  async listBankQuestions(): Promise<BankQuestion[]> {
+    return this.bank
+      .filter((b) => b.owner === this.session?.email)
+      .map(({ id, question }) => ({ id, question: structuredClone(question) }));
+  }
+
+  async importFromBank(gameId: string, bankIds: string[]): Promise<BankImportResult> {
+    if (!this.session) return { ok: false, error: 'not-signed-in' };
+    const game = this.games.find((g) => g.id === gameId && g.owner === this.session?.email);
+    const wanted = new Set(bankIds);
+    const chosen = (await this.listBankQuestions()).filter((b) => wanted.has(b.id));
+    if (!game || chosen.length !== wanted.size) return { ok: false, error: 'not-found' };
+    game.questions.push(...chosen.map((b) => b.question));
     return { ok: true, game: toPublic(game) };
   }
 

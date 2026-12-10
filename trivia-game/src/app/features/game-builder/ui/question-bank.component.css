@@ -1,0 +1,5 @@
+.bankcard { margin-top: 20px; }
+.banklist { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 10px; }
+.banklist label { display: flex; align-items: center; gap: 12px; min-height: 36px; cursor: pointer; }
+.banklist input { width: 28px; height: 28px; accent-color: var(--lime); flex: none; }
+.bankstatus { min-height: 1.5em; margin-bottom: 8px; font-weight: 700; }

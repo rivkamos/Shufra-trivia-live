@@ -21,6 +21,7 @@ import {
   ParticipantList,
   QuestionError,
 } from '../../../core/domain/model';
+import { QuestionBank } from './question-bank.component';
 
 /** Hebrew text for each reason the gateway can refuse a question. */
 export const QUESTION_MESSAGES: Record<QuestionError, string> = {
@@ -59,7 +60,7 @@ const blankAnswers = (): AnswerInput[] =>
 /** Builder for one game: add questions with 2-4 answers, one correct, and a timer. */
 @Component({
   selector: 'app-game-builder',
-  imports: [RouterLink],
+  imports: [RouterLink, QuestionBank],
   templateUrl: './game-builder.component.html',
   styleUrl: './game-builder.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,

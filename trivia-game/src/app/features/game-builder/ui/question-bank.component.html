@@ -1,0 +1,26 @@
+<section class="card bankcard" aria-labelledby="bank-title">
+  <h2 id="bank-title">מאגר השאלות שלי <span class="lime">{{ bank().length }}</span></h2>
+  <p class="muted">מסמנים שאלות ומייבאים למשחק הזה. כל ייבוא יוצר עותק, ועריכה שלו לא משנה את המאגר.</p>
+  <ul class="banklist">
+    @for (entry of bank(); track entry.id) {
+      <li>
+        <label>
+          <input type="checkbox" [checked]="isPicked(entry.id)" (change)="toggle(entry.id)" />
+          <span>
+            <b>{{ entry.question.text }}</b>
+            <span class="muted"> · {{ entry.question.options.length }} תשובות · {{ entry.question.seconds }} שנ׳@if (entry.question.imageUrl) { · עם תמונה}@if (entry.question.videoUrl) { · עם סרטון}</span>
+          </span>
+        </label>
+      </li>
+    } @empty {
+      <li class="muted">המאגר ריק. שמרו שאלה מרשימת השאלות כדי להשתמש בה במשחקים אחרים.</li>
+    }
+  </ul>
+  <p class="formerror" role="alert">{{ error() }}</p>
+  <p class="bankstatus lime" role="status" data-bank-status>{{ status() }}</p>
+  @if (bank().length > 0) {
+    <button class="smallbtn" type="button" data-bank-import [disabled]="pickedCount() === 0 || busy()" (click)="importPicked()">
+      ייבוא למשחק ({{ pickedCount() }})
+    </button>
+  }
+</section>
