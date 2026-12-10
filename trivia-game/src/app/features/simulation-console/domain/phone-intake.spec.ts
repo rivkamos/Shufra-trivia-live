@@ -211,4 +211,89 @@ describe('PhoneIntake (simulated phone channel)', () => {
       ['דנה כהן', 2],
     ]);
   });
+
+  describe('two roster entries with the same name and different phones', () => {
+    const FIRST = '050-111-1111';
+    const SECOND = '050-222-2222';
+
+    async function twins() {
+      const base = await new MockDataGateway().getGame();
+      const game = {
+        ...base,
+        participants: [
+          { name: 'דנה כהן', phone: FIRST },
+          { name: 'דנה כהן', phone: SECOND },
+        ],
+      };
+      const [hostEnd, phoneEnd] = createLinkedChannels();
+      const clock = new FakeClock();
+      const core = new GameCore(game, hostEnd, { clock, questionSeconds: 20 });
+      const intake = new PhoneIntake(phoneEnd, game.roomCode);
+      return { game, core, clock, intake, phoneEnd };
+    }
+
+    it('are two players who answer and score separately', async () => {
+      const { intake, core, clock } = await twins();
+      intake.call(FIRST);
+      intake.call(SECOND);
+      expect(core.state().joined).toEqual(['דנה כהן', 'דנה כהן']);
+      core.start();
+      intake.press(FIRST, 2); // correct
+      intake.press(SECOND, 1); // wrong
+      expect(intake.replyFor(SECOND)).toMatchObject({ type: 'joined' }); // not rejected
+      expect(core.state().answeredCount).toBe(2);
+      clock.advance(20_000);
+      expect(core.state().leaderboard.map((r) => [r.rank, r.score])).toEqual([
+        [1, 1000],
+        [2, 0],
+      ]);
+    });
+
+    it('only marks the roster entry that is on the line, and both can win', async () => {
+      const { intake, core } = await twins();
+      intake.call(SECOND);
+      expect(core.state().roster.map((r) => r.joined)).toEqual([false, true]);
+      intake.call(FIRST);
+      core.start();
+      intake.press(FIRST, 2);
+      intake.press(SECOND, 2);
+      core.showBoard();
+      core.nextQuestion();
+      core.showBoard();
+      core.finish();
+      expect(core.state().winners.map((w) => w.rank)).toEqual([1, 1]);
+    });
+
+    it('an unknown caller can be assigned to the one not on the line yet', async () => {
+      const { intake, core } = await twins();
+      intake.call(FIRST);
+      intake.call('0509999999');
+      expect(core.assignUnknownCaller('0509999999', 'דנה כהן')).toBe(true);
+      expect(core.state().roster.map((r) => r.joined)).toEqual([true, true]);
+      core.start();
+      intake.press(FIRST, 2);
+      intake.press('0509999999', 2);
+      expect(core.state().answeredCount).toBe(2);
+    });
+
+    it('an unknown caller can be assigned to a chosen one of them', async () => {
+      const { intake, core } = await twins();
+      intake.call('0509999999');
+      expect(core.assignUnknownCaller('0509999999', 'דנה כהן', SECOND)).toBe(true);
+      expect(core.state().roster.map((r) => r.joined)).toEqual([false, true]);
+      intake.call(SECOND); // the same person from their roster phone: still one player
+      expect(core.state().joined).toEqual(['דנה כהן']);
+    });
+
+    it('a browser join by the shared name is not mistaken for either of them', async () => {
+      const { intake, core, phoneEnd, game } = await twins();
+      intake.call(FIRST);
+      phoneEnd.send({ type: 'join', roomCode: game.roomCode, name: 'דנה כהן' });
+      core.start();
+      phoneEnd.send({ type: 'answer', name: 'דנה כהן', option: 1 });
+      intake.press(FIRST, 2);
+      expect(core.state().joined).toHaveLength(2);
+      expect(core.state().answeredCount).toBe(2);
+    });
+  });
 });

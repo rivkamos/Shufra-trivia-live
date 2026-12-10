@@ -3,7 +3,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ANSWER_CHANNEL } from '../../../core/tokens';
 import { DataGateway } from '../../../core/data/data-gateway';
 import { GameCore } from '../../../core/domain/game-core';
-import { PublicState } from '../../../core/domain/model';
+import { PublicState, RosterRow } from '../../../core/domain/model';
 import { Countdown } from '../../../shared/ui/countdown/countdown.component';
 import { Leaderboard } from '../../../shared/ui/leaderboard/leaderboard.component';
 import { QuestionVideoPlayer } from '../../../shared/ui/question-video-player/question-video-player.component';
@@ -37,13 +37,18 @@ export class Host implements OnDestroy {
     });
   }
 
-  /** Roster names not on the line yet: the one-click assignment targets for an unknown caller. */
-  protected unmatched(s: PublicState): string[] {
-    return s.roster.filter((p) => !p.joined).map((p) => p.name);
+  /** Roster entries not on the line yet: the one-click assignment targets for an unknown caller. */
+  protected unmatched(s: PublicState): RosterRow[] {
+    return s.roster.filter((p) => !p.joined);
   }
 
-  protected assign(phone: string, name: string): void {
-    this.core?.assignUnknownCaller(phone, name);
+  /** True when the name alone does not say which roster entry is meant. */
+  protected sharedName(s: PublicState, name: string): boolean {
+    return s.roster.filter((p) => p.name === name).length > 1;
+  }
+
+  protected assign(phone: string, name: string, rosterPhone?: string): void {
+    this.core?.assignUnknownCaller(phone, name, rosterPhone);
   }
 
   protected ignore(phone: string): void {
@@ -52,6 +57,10 @@ export class Host implements OnDestroy {
 
   protected start(): void {
     this.core?.start();
+  }
+
+  protected openAnswers(): void {
+    this.core?.openAnswers();
   }
 
   protected close(): void {

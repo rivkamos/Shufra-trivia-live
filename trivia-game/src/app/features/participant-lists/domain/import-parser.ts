@@ -12,7 +12,7 @@ export interface ImportRow {
 
 /** Splits CSV text into a table of trimmed cells. Blank lines stay as empty rows so row numbers match the file. */
 export function parseCsv(text: string): string[][] {
-  const source = text.replace(/^﻿/, '');
+  const source = text.replace(/^\uFEFF/, '');
   const delimiter = detectDelimiter(source);
   const table: string[][] = [];
   let row: string[] = [];

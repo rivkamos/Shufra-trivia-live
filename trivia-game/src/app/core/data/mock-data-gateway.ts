@@ -293,8 +293,9 @@ const PHONE_PATTERN = /^\+?(?=(?:\D*\d){7,15}\D*$)[\d\s\-()]+$/;
 
 /** A copy without the owner, so callers cannot mutate stored state. */
 function toPublic(game: OrganizerGame & { owner: string }): OrganizerGame {
-  const { owner: _owner, ...rest } = game;
-  return structuredClone(rest);
+  const copy: OrganizerGame & { owner?: string } = structuredClone(game);
+  delete copy.owner;
+  return copy;
 }
 
 /** Trims the name and normalizes the phone, or says why the input is not acceptable. */
@@ -309,8 +310,9 @@ function checkParticipant(
 }
 
 function toPublicList(list: ParticipantList & { owner: string }): ParticipantList {
-  const { owner: _owner, ...rest } = list;
-  return structuredClone(rest);
+  const copy: ParticipantList & { owner?: string } = structuredClone(list);
+  delete copy.owner;
+  return copy;
 }
 
 async function digest(salt: string, password: string): Promise<string> {
