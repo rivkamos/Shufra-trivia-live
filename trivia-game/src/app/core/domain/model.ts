@@ -177,3 +177,13 @@ export type AddQuestionResult =
 export type ImportParticipantsResult =
   | { ok: true; list: ParticipantList; added: number; skipped: number }
   | { ok: false; error: ParticipantListError };
+
+/** A question kept in the organizer's personal bank, a copy independent of any game. */
+export interface BankQuestion {
+  id: string;
+  question: Question;
+}
+
+export type BankError = 'not-signed-in' | 'not-found';
+export type BankResult = { ok: true; bank: BankQuestion[] } | { ok: false; error: BankError };
+export type BankImportResult = { ok: true; game: OrganizerGame } | { ok: false; error: BankError };
