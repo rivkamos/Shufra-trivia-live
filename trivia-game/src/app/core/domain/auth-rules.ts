@@ -27,3 +27,12 @@ export function isValidSignUp(email: string, password: string): boolean {
     password.length <= MAX_PASSWORD_LENGTH
   );
 }
+
+/** Why a Google sign-in failed. The server returns it to the client as `/?authError=<code>`. */
+export const GOOGLE_AUTH_ERRORS = [
+  'google-cancelled',
+  'google-failed',
+  'google-unavailable',
+  'google-email-taken',
+] as const;
+export type GoogleAuthError = (typeof GOOGLE_AUTH_ERRORS)[number];

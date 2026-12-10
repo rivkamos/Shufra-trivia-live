@@ -8,10 +8,14 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { DataGateway } from '../../../core/data/data-gateway';
 import { SERVER_UNREACHABLE, ServerStatus } from '../../../core/data/server-status';
-import { MIN_PASSWORD_LENGTH } from '../../../core/domain/auth-rules';
+import {
+  GOOGLE_AUTH_ERRORS,
+  GoogleAuthError,
+  MIN_PASSWORD_LENGTH,
+} from '../../../core/domain/auth-rules';
 import { AuthError, AuthResult } from '../../../core/domain/model';
 
 /** Hebrew text for each failure the gateway can report. */
@@ -22,12 +26,22 @@ export const AUTH_MESSAGES: Record<AuthError, string> = {
   'too-many-attempts': 'יותר מדי ניסיונות. נסו שוב בעוד כמה דקות.',
 };
 
+export const GOOGLE_MESSAGES: Record<GoogleAuthError, string> = {
+  'google-cancelled': 'ההתחברות עם Google בוטלה.',
+  'google-failed': 'ההתחברות עם Google נכשלה. נסו שוב.',
+  'google-unavailable': 'התחברות עם Google אינה זמינה כרגע.',
+  'google-email-taken':
+    'כבר קיים חשבון עם האימייל הזה. אם נרשמתם עם סיסמה, התחברו עם אימייל וסיסמה.',
+};
+
 @Component({
   selector: 'app-home',
   imports: [FormsModule],
   templateUrl: './home.component.html',
   styleUrl: './home.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // Coming "back" from Google restores this page as it was left, with the buttons disabled.
+  host: { '(window:pageshow)': 'busy.set(false)' },
 })
 export class Home {
   private readonly gateway = inject(DataGateway);
@@ -46,6 +60,10 @@ export class Home {
   protected readonly signedInAs = signal<string | undefined>(undefined);
 
   constructor() {
+    const code = inject(ActivatedRoute, { optional: true })?.snapshot.queryParamMap.get('authError');
+    const known = GOOGLE_AUTH_ERRORS.find((e) => e === code);
+    if (known) this.error.set(GOOGLE_MESSAGES[known]);
+
     this.gateway.currentOrganizer().then(
       (o) => this.signedInAs.set(o?.email),
       () => this.error.set(SERVER_UNREACHABLE),

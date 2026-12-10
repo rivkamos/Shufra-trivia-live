@@ -43,3 +43,17 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ DATABASE_URL, PORT })).toThrow('PORT');
   });
 });
+
+describe('loadConfig: Google', () => {
+  const DATABASE = { DATABASE_URL: 'postgres://user:secret@localhost:5432/trivia' };
+
+  it('reads the OAuth settings only as a complete set', () => {
+    const google = {
+      GOOGLE_CLIENT_ID: 'id',
+      GOOGLE_CLIENT_SECRET: 'secret',
+      GOOGLE_REDIRECT_URI: 'http://localhost:4200/api/auth/google/callback',
+    };
+    expect(loadConfig({ ...DATABASE, ...google }).google?.clientId).toBe('id');
+    expect(() => loadConfig({ ...DATABASE, GOOGLE_CLIENT_ID: 'id' })).toThrow('GOOGLE_');
+  });
+});

@@ -16,7 +16,7 @@ export class AppModule {
         DatabaseModule.forRoot(config.databaseUrl),
         AuthCoreModule.forRoot(config.secureCookies ?? true),
         HealthModule,
-        AuthModule,
+        AuthModule.forRoot(config.google),
         GamesModule,
         ParticipantListsModule,
       ],

@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 import { CSRF_HEADER } from '../domain/auth-rules';
+import { PAGE_NAVIGATION } from '../tokens';
 import { DataGateway } from './data-gateway';
 import { HttpDataGateway, NotImplementedError } from './http-data-gateway';
 import { MockDataGateway } from './mock-data-gateway';
@@ -15,9 +16,16 @@ describe('HttpDataGateway', () => {
   let gateway: DataGateway;
   let server: HttpTestingController;
 
+  let visited: string[];
+
   beforeEach(() => {
+    visited = [];
     TestBed.configureTestingModule({
-      providers: [provideDataGateway('http', '/api'), provideHttpClientTesting()],
+      providers: [
+        provideDataGateway('http', '/api'),
+        provideHttpClientTesting(),
+        { provide: PAGE_NAVIGATION, useValue: (url: string) => visited.push(url) },
+      ],
     });
     gateway = TestBed.inject(DataGateway);
     server = TestBed.inject(HttpTestingController);
@@ -105,9 +113,16 @@ describe('HttpDataGateway', () => {
     await result;
   });
 
+  it('leaves for the server to sign in with Google', () => {
+    expect(gateway.supportsGoogleLogin).toBe(true);
+
+    void gateway.loginWithGoogle();
+
+    expect(visited).toEqual(['/api/auth/google']);
+  });
+
   it('says clearly which calls are not built yet', async () => {
-    expect(gateway.supportsGoogleLogin).toBe(false);
-    await expect(gateway.loginWithGoogle()).rejects.toThrow(NotImplementedError);
+    await expect(gateway.removeGameParticipant('g', '1')).rejects.toThrow(NotImplementedError);
     await expect(
       gateway.updateGameParticipant('g', '1', { name: 'a', phone: '1' }),
     ).rejects.toThrow('updateGameParticipant is not implemented');

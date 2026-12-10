@@ -23,7 +23,7 @@ export class AuthCoreModule {
         SessionCookie,
         AuthGuard,
       ],
-      exports: [SESSIONS, SessionCookie, AuthGuard],
+      exports: [SESSIONS, SessionCookie, SECURE_COOKIES, AuthGuard],
     };
   }
 }

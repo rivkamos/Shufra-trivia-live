@@ -97,3 +97,8 @@ Angular CLI does not come with an end-to-end testing framework by default. You c
 ## Additional Resources
 
 For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+
+## Google login
+
+With the real server (`ng serve -c http`) the "התחברות עם Google" button is real OAuth 2.0, run by
+`trivia-server` (setup in its README). The default build still signs in a fixed demo identity.

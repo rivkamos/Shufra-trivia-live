@@ -1,4 +1,5 @@
 import { isIP } from 'node:net';
+import type { GoogleOAuthConfig } from '../features/auth/domain/google-identity';
 
 export interface AppConfig {
   readonly databaseUrl: string;
@@ -11,6 +12,7 @@ export interface AppConfig {
    * addresses (Express "trust proxy"). Default false: the connecting address is the client.
    */
   readonly trustProxy?: false | number | string;
+  readonly google?: GoogleOAuthConfig;
 }
 
 const DEFAULT_PORT = 3000;
@@ -27,12 +29,26 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
   if (secure !== 'true' && secure !== 'false') {
     throw new Error('COOKIE_SECURE must be true or false');
   }
+  const google = loadGoogle(env);
   return {
+    ...(google && { google }),
     databaseUrl,
     port,
     secureCookies: secure === 'true',
     trustProxy: trustProxy(env['TRUST_PROXY']),
   };
+}
+
+function loadGoogle(env: NodeJS.ProcessEnv): GoogleOAuthConfig | undefined {
+  const clientId = env['GOOGLE_CLIENT_ID'];
+  const clientSecret = env['GOOGLE_CLIENT_SECRET'];
+  const redirectUri = env['GOOGLE_REDIRECT_URI'];
+  if (!clientId && !clientSecret && !redirectUri) return undefined;
+  if (!clientId || !clientSecret || !redirectUri) {
+    throw new Error('Set all of GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI or none');
+  }
+  if (!URL.canParse(redirectUri)) throw new Error('GOOGLE_REDIRECT_URI must be a full URL');
+  return { clientId, clientSecret, redirectUri };
 }
 
 const NAMED_SUBNETS = ['loopback', 'linklocal', 'uniquelocal'];

@@ -19,7 +19,7 @@ import {
   ParticipantListResult,
   QuestionInput,
 } from '../domain/model';
-import { API_URL } from '../tokens';
+import { API_URL, PAGE_NAVIGATION } from '../tokens';
 import { DataGateway } from './data-gateway';
 
 export class NotImplementedError extends Error {
@@ -33,11 +33,9 @@ export class NotImplementedError extends Error {
 /** The data gateway over trivia-server. The session lives in an HttpOnly cookie, not here. */
 @Injectable()
 export class HttpDataGateway extends DataGateway {
-  /** The server has no OAuth, so the UI offers no Google button. */
-  override readonly supportsGoogleLogin = false;
-
   private readonly http = inject(HttpClient);
   private readonly api = inject(API_URL);
+  private readonly navigate = inject(PAGE_NAVIGATION);
 
   signUp(email: string, password: string): Promise<AuthResult> {
     return this.send(this.http.post<AuthResult>(`${this.api}/auth/signup`, { email, password }));
@@ -159,8 +157,10 @@ export class HttpDataGateway extends DataGateway {
     return Promise.reject(new NotImplementedError(method, issue));
   }
 
+  /** The server runs the OAuth flow; the answer arrives as a session cookie after a page load. */
   loginWithGoogle(): Promise<AuthResult> {
-    return this.pending('loginWithGoogle');
+    this.navigate(`${this.api}/auth/google`);
+    return new Promise<AuthResult>(() => undefined);
   }
 
   createParticipantList(name: string): Promise<ParticipantListResult> {

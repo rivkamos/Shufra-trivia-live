@@ -207,3 +207,17 @@ await server.close();
 ```
 
 Specs sit next to the code as `*.spec.ts`.
+
+## Google sign-in
+
+OAuth 2.0 authorization code flow with PKCE, `state` and `nonce`. `GET /api/auth/google` redirects
+to Google; `GET /api/auth/google/callback` verifies the answer, starts the same session password login
+uses, and redirects to `/organizer` or `/?authError=...`.
+
+Setup: in [Google Cloud Console](https://console.cloud.google.com/apis/credentials) create an OAuth
+client ID of type "Web application" with the redirect URI
+`http://localhost:4200/api/auth/google/callback`, set the three `GOOGLE_*` variables in `.env`, and
+run the client with `ng serve -c http`.
+
+A Google sign-in joins an existing account only when that account's address is verified and Google
+runs the mailbox. Password sign-up does not verify addresses yet, so such an account is refused.
