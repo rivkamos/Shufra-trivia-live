@@ -40,6 +40,31 @@ describe('mocked Google login through the data gateway', () => {
     expect(await gateway.listGames()).toHaveLength(1);
   });
 
+  it('keeps one question bank per account across Google and password sign-in', async () => {
+    const gateway = new MockDataGateway(' Dana@Gmail.com ');
+    await gateway.signUp(EMAIL, PASSWORD);
+    const created = await gateway.createGame({ title: 'ערב חידון', gameNumber: '03-555-0199' });
+    if (!created.ok) throw new Error('setup');
+    await gateway.addQuestion(created.game.id, {
+      text: 'מהי בירת צרפת?',
+      answers: [
+        { text: 'פריז', correct: true },
+        { text: 'ליון', correct: false },
+      ],
+      seconds: 20,
+    });
+    await gateway.logout();
+    await gateway.loginWithGoogle();
+    await gateway.saveQuestionToBank(created.game.id, 0);
+    const bank = await gateway.listBankQuestions();
+    expect(bank).toHaveLength(1);
+
+    await gateway.logout();
+    expect(await gateway.listBankQuestions()).toEqual([]);
+    await gateway.login(EMAIL, PASSWORD);
+    expect(await gateway.listBankQuestions()).toEqual(bank);
+  });
+
   it('does not let a later email sign-up or login create a second account', async () => {
     const gateway = new MockDataGateway(EMAIL);
     await gateway.loginWithGoogle();

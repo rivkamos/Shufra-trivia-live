@@ -170,6 +170,48 @@ describe('Game builder screen', () => {
     expect(el.querySelector('.questionlist')?.textContent).toContain('בנושא חלל');
   });
 
+  it('keeps one glowing button with suggestions and a filled bank on screen together', async () => {
+    const { el, fixture, type, submit } = await open();
+    const settle = async () => {
+      await new Promise((r) => setTimeout(r));
+      fixture.detectChanges();
+    };
+    const click = async (selector: string) => {
+      el.querySelector<HTMLElement>(selector)!.click();
+      await settle();
+    };
+    const expectOnlySubmit = (state: string) => {
+      const glowing = Array.from(el.querySelectorAll('.glowbtn, .pillbtn'));
+      expect(glowing, state).toEqual([el.querySelector('.grid2 > form button[type=submit]')]);
+    };
+    const suggestForm = () => el.querySelector('app-question-suggestions form')!;
+
+    suggestForm().dispatchEvent(new Event('submit'));
+    await settle();
+    expectOnlySubmit('topic error');
+    type('input[name=topic]', 'חלל');
+    suggestForm().dispatchEvent(new Event('submit'));
+    await settle();
+    expectOnlySubmit('suggestions pending');
+    await click('[data-approve]');
+    await click('[data-bank-save="0"]');
+    expect(el.querySelector('.banklist')?.textContent).toContain('בנושא חלל');
+    expect(el.querySelector('[data-suggestion]'), 'drafts still pending').not.toBeNull();
+    expectOnlySubmit('suggestions and bank entry');
+    await click('.banklist input');
+    expectOnlySubmit('bank entry picked');
+    await click('[data-bank-import]');
+    expect(el.querySelectorAll('.questionlist li b').length).toBe(2);
+    expectOnlySubmit('imported from bank');
+    type('input[name=suggestion-text]', '');
+    await click('[data-approve]');
+    expectOnlySubmit('suggestion error');
+    await submit();
+    expectOnlySubmit('question error');
+    await click('[data-edit="0"]');
+    expectOnlySubmit('editing with both panels filled');
+  });
+
   describe('question image', () => {
     async function pick(ctx: Awaited<ReturnType<typeof open>>, file: File) {
       const input = ctx.el.querySelector<HTMLInputElement>('input[type=file]')!;
