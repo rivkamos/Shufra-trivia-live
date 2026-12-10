@@ -19,6 +19,8 @@ import {
 
 /** Data gateway: where games and accounts come from. Phase B replaces the mock with a server. */
 export abstract class DataGateway {
+  /** False where loginWithGoogle cannot work, so the UI does not offer it. */
+  readonly supportsGoogleLogin: boolean = true;
   abstract getGame(): Promise<Game>;
   /** Creates an organizer account and signs it in. */
   abstract signUp(email: string, password: string): Promise<AuthResult>;

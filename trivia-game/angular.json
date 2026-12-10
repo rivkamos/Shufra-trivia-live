@@ -49,6 +49,14 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "http": {
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.http.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
@@ -61,6 +69,10 @@
             },
             "development": {
               "buildTarget": "trivia-game:build:development"
+            },
+            "http": {
+              "buildTarget": "trivia-game:build:development,http",
+              "proxyConfig": "proxy.conf.json"
             }
           },
           "defaultConfiguration": "development"

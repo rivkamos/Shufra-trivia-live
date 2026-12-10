@@ -21,7 +21,7 @@ import {
   ParticipantListResult,
   Question,
 } from '../domain/model';
-import { MIN_PASSWORD_LENGTH } from '../domain/auth-rules';
+import { isValidSignUp, normalizeEmail } from '../domain/auth-rules';
 import { DataGateway } from './data-gateway';
 
 /**
@@ -44,8 +44,8 @@ export class MockDataGateway extends DataGateway {
   }
 
   async signUp(email: string, password: string): Promise<AuthResult> {
-    const key = accountKey(email);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(key) || password.length < MIN_PASSWORD_LENGTH) {
+    const key = normalizeEmail(email);
+    if (!isValidSignUp(key, password)) {
       return { ok: false, error: 'invalid-input' };
     }
     const salt = crypto.randomUUID();
@@ -57,7 +57,7 @@ export class MockDataGateway extends DataGateway {
   }
 
   async login(email: string, password: string): Promise<AuthResult> {
-    const key = accountKey(email);
+    const key = normalizeEmail(email);
     const stored = this.accounts.get(key)?.password;
     if (!stored || stored.hash !== (await digest(stored.salt, password))) {
       // Same error for unknown email and wrong password: don't reveal which emails exist.
@@ -68,7 +68,7 @@ export class MockDataGateway extends DataGateway {
 
   /** MOCK ONLY: no OAuth, no consent screen, no token check. Phase B replaces it. */
   async loginWithGoogle(): Promise<AuthResult> {
-    const key = accountKey(this.googleEmail);
+    const key = normalizeEmail(this.googleEmail);
     if (!this.accounts.has(key)) this.accounts.set(key, {});
     return this.startSession(key);
   }
@@ -400,11 +400,6 @@ export class MockDataGateway extends DataGateway {
 
 /** Digits with optional leading +, spaces, dashes and parentheses; 7-15 digits. */
 const PHONE_PATTERN = /^\+?(?=(?:\D*\d){7,15}\D*$)[\d\s\-()]+$/;
-
-/** One email is one account, however it was typed. */
-function accountKey(email: string): string {
-  return email.trim().toLowerCase();
-}
 
 /** A copy without the owner, so callers cannot mutate stored state. */
 function toPublic(game: OrganizerGame & { owner: string }): OrganizerGame {

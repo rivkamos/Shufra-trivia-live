@@ -20,7 +20,7 @@ curl http://localhost:3000/health
 `503 {"status":"error","database":"down"}` when Postgres does not answer.
 
 Configuration comes from environment variables only (`.env` is loaded by the npm scripts):
-`DATABASE_URL` (required) and `PORT` (default 3000).
+`DATABASE_URL` (required), `PORT` (default 3000) and `COOKIE_SECURE` (default `true`; see below).
 
 ## Scripts
 
@@ -40,6 +40,8 @@ src/
   main.ts, app.ts, app.module.ts   # bootstrap and wiring
   config/                          # the only reader of environment variables
   core/                            # app-wide, never imports a feature
+    auth/                          # sessions, AuthGuard, @CurrentOrganizer(), CSRF check
+    api-error.ts                   # refusals in the client's { ok: false, error } shape
     client-domain.ts               # the door to the client's domain code
     database/                      # DATABASE token, pg pool, migration runner
   features/<feature>/
@@ -64,6 +66,45 @@ test/                              # test database helpers and the built-server 
 4. `<feature>.module.ts`, then add it to the imports in `app.module.ts`.
 5. A migration, if it needs tables.
 
+## HTTP API, sessions and protected routes
+
+Every route is under `/api` (`/health` is not), so the client's dev proxy keeps one origin.
+
+| Route | Answers |
+| --- | --- |
+| `POST /api/auth/signup` | 201; 400 `invalid-input`; 409 `duplicate-email` |
+| `POST /api/auth/login` | 200; 400 `invalid-input`; 401 `invalid-credentials`; 429 `too-many-attempts` |
+| `POST /api/auth/logout` | 204 |
+| `GET /api/auth/me` | 200; 401 `not-signed-in` |
+
+Success bodies are `{ "ok": true, "organizer": { "email" } }`, refusals `{ "ok": false, "error" }`.
+
+- Passwords are hashed with argon2id. The session is a random token in an HttpOnly, `SameSite=Lax`
+  cookie (7 days); only its SHA-256 is stored.
+- CSRF: every request that is not GET, HEAD or OPTIONS needs the `x-csrf-protection` header, on all
+  routes, or gets 403 `csrf`. Do not enable CORS: that is what stops other sites from sending it.
+- `COOKIE_SECURE=false` is only for plain-HTTP development from another device. Browsers accept the
+  secure cookie on `http://localhost`.
+- Failed logins are limited per email and address (5) and per address (30) in 15 minutes, in memory.
+  Behind a reverse proxy every client has the proxy's address until `trust proxy` is configured.
+
+A protected route:
+
+```ts
+@Controller('games')
+@UseGuards(AuthGuard) // core/auth/auth.guard
+export class GamesController {
+  @Get()
+  list(@CurrentOrganizer() organizer: SignedInOrganizer) {
+    // organizer.id is the owner column; always filter by it in SQL.
+  }
+}
+```
+
+Refuse with `throw apiError(404, 'not-found')` (`core/api-error`). For a Socket.IO handshake, pass
+`sessionTokenFrom(cookieHeader)` to the `SESSIONS` store, and check the `Origin` header: the CSRF
+header does not cover WebSockets.
+
 ## Database access and migrations
 
 Plain SQL over [`pg`](https://node-postgres.com), no ORM. Migrations are files named
@@ -87,7 +128,7 @@ That code must stay free of Angular, DOM-only APIs and npm dependencies.
 ## Tests
 
 `npm test` starts a throwaway Postgres (the `embedded-postgres` package, no Docker needed), or uses
-`TEST_DATABASE_URL` when it is set in the environment. Each spec creates its own empty database:
+`TEST_DATABASE_URL` when it is set in the environment or in `.env`. Each spec creates its own empty database:
 
 ```ts
 const database = await createTestDatabase(); // test/support/test-database.ts
@@ -96,6 +137,17 @@ const app = await createApp({ databaseUrl: database.url, port: 0 });
 // ...
 await app.close();
 await database.drop();
+```
+
+For HTTP tests, `startTestApp()` (`test/support/test-app.ts`) does all of that and gives clients that
+keep cookies and send the CSRF header:
+
+```ts
+const server = await startTestApp();
+const dana = await server.signedInClient(); // a newly registered organizer
+await dana.post('/api/games', { title: '...' });
+await server.client().get('/api/games'); // signed out
+await server.close();
 ```
 
 Specs sit next to the code as `*.spec.ts`.

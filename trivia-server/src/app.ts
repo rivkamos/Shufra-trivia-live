@@ -10,6 +10,8 @@ export async function createApp(
   options: NestApplicationOptions = {},
 ): Promise<INestApplication> {
   const app = await NestFactory.create(AppModule.forRoot(config), options);
+  // The client's dev proxy forwards /api, so both share one origin.
+  app.setGlobalPrefix('api', { exclude: ['health'] });
   app.enableShutdownHooks();
   return app;
 }

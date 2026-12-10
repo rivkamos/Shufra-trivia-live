@@ -24,6 +24,31 @@ ng serve
 
 Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
 
+## Running against the server
+
+By default the app runs on the in-memory mock. To use `trivia-server` instead (start it first, on
+port 3000; see its README):
+
+```bash
+npm run start:http
+```
+
+This picks `src/environments/environment.http.ts` and proxies `/api` (`proxy.conf.json`), so the app
+and the API share an origin. A production build for the server is `ng build -c production,http`,
+served from the same origin as the API.
+
+Only sign-up, login, logout and the current organizer work there so far. Other calls fail with
+`NotImplementedError`, and there is no Google button. To add one, replace its `pending(...)` line in
+`src/app/core/data/http-data-gateway.ts`:
+
+```ts
+createGame(input: NewGameInput): Promise<CreateGameResult> {
+  return this.send(this.http.post<CreateGameResult>(`${this.api}/games`, input));
+}
+```
+
+`send` returns a 4xx `{ ok: false, error }` body as the result; the CSRF header is added for you.
+
 ## Code scaffolding
 
 Angular CLI includes powerful code scaffolding tools. To generate a new component, run:

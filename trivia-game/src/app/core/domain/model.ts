@@ -86,7 +86,9 @@ export interface Organizer {
 }
 
 /** Failure reasons the UI turns into Hebrew messages. */
-export type AuthError = 'duplicate-email' | 'invalid-credentials' | 'invalid-input';
+/** 'too-many-attempts' comes from the server's login rate limit; the mock never reports it. */
+export type AuthError =
+  'duplicate-email' | 'invalid-credentials' | 'invalid-input' | 'too-many-attempts';
 
 export type AuthResult = { ok: true; organizer: Organizer } | { ok: false; error: AuthError };
 

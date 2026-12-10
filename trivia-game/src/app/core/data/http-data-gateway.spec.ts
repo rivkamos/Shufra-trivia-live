@@ -1,0 +1,132 @@
+import { HttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { firstValueFrom } from 'rxjs';
+import { CSRF_HEADER } from '../domain/auth-rules';
+import { DataGateway } from './data-gateway';
+import { HttpDataGateway, NotImplementedError } from './http-data-gateway';
+import { MockDataGateway } from './mock-data-gateway';
+import { provideDataGateway } from './provide-data-gateway';
+
+const CREDENTIALS = { email: 'dana@example.com', password: 'sandwich-42' };
+const SIGNED_IN = { ok: true, organizer: { email: 'dana@example.com' } } as const;
+
+describe('HttpDataGateway', () => {
+  let gateway: DataGateway;
+  let server: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideDataGateway('http', '/api'), provideHttpClientTesting()],
+    });
+    gateway = TestBed.inject(DataGateway);
+    server = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => server.verify());
+
+  it.each([
+    ['signUp', '/api/auth/signup'],
+    ['login', '/api/auth/login'],
+  ] as const)('%s posts the credentials with the CSRF header', async (method, url) => {
+    const result = gateway[method](CREDENTIALS.email, CREDENTIALS.password);
+
+    const request = server.expectOne(url);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual(CREDENTIALS);
+    expect(request.request.headers.has(CSRF_HEADER)).toBe(true);
+    request.flush(SIGNED_IN);
+    expect(await result).toEqual(SIGNED_IN);
+  });
+
+  it.each([
+    [400, 'invalid-input'],
+    [401, 'invalid-credentials'],
+    [409, 'duplicate-email'],
+    [429, 'too-many-attempts'],
+  ])('hands a %i refusal to the UI as a result', async (status, error) => {
+    const result = gateway.login(CREDENTIALS.email, CREDENTIALS.password);
+
+    server.expectOne('/api/auth/login').flush({ ok: false, error }, { status, statusText: 'No' });
+
+    expect(await result).toEqual({ ok: false, error });
+  });
+
+  it('rejects when the server fails instead of refusing', async () => {
+    const result = gateway.login(CREDENTIALS.email, CREDENTIALS.password);
+
+    server.expectOne('/api/auth/login').flush('boom', { status: 500, statusText: 'Error' });
+
+    await expect(result).rejects.toBeDefined();
+  });
+
+  it('logs out', async () => {
+    const done = gateway.logout();
+
+    const request = server.expectOne('/api/auth/logout');
+    expect(request.request.headers.has(CSRF_HEADER)).toBe(true);
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await expect(done).resolves.toBeUndefined();
+  });
+
+  it('asks the server who is signed in', async () => {
+    const organizer = gateway.currentOrganizer();
+
+    const request = server.expectOne('/api/auth/me');
+    expect(request.request.method).toBe('GET');
+    expect(request.request.headers.has(CSRF_HEADER)).toBe(false);
+    request.flush(SIGNED_IN);
+    expect(await organizer).toEqual(SIGNED_IN.organizer);
+  });
+
+  it('reports nobody when the session is missing or over', async () => {
+    const organizer = gateway.currentOrganizer();
+
+    server
+      .expectOne('/api/auth/me')
+      .flush({ ok: false, error: 'not-signed-in' }, { status: 401, statusText: 'No' });
+
+    expect(await organizer).toBeUndefined();
+  });
+
+  it('does not mistake a broken server for being signed out', async () => {
+    const organizer = gateway.currentOrganizer();
+
+    server.expectOne('/api/auth/me').flush('down', { status: 502, statusText: 'Bad Gateway' });
+
+    await expect(organizer).rejects.toBeDefined();
+  });
+
+  it('keeps the CSRF header away from other origins', async () => {
+    const result = firstValueFrom(TestBed.inject(HttpClient).post('https://example.com/x', {}));
+
+    const request = server.expectOne('https://example.com/x');
+    expect(request.request.headers.has(CSRF_HEADER)).toBe(false);
+    request.flush({});
+    await result;
+  });
+
+  it('says clearly which calls are not built yet', async () => {
+    expect(gateway.supportsGoogleLogin).toBe(false);
+    await expect(gateway.loginWithGoogle()).rejects.toThrow(NotImplementedError);
+    await expect(gateway.listGames()).rejects.toThrow('listGames is not implemented');
+    await expect(gateway.listParticipantLists()).rejects.toThrow('issue 25');
+    await expect(gateway.addGameParticipant('g', { name: 'a', phone: '1' })).rejects.toThrow(
+      'issue 26',
+    );
+  });
+});
+
+describe('provideDataGateway', () => {
+  it('gives the mock, with its Google login, when configured so', () => {
+    TestBed.configureTestingModule({ providers: [provideDataGateway('mock', '/api')] });
+
+    expect(TestBed.inject(DataGateway)).toBeInstanceOf(MockDataGateway);
+    expect(TestBed.inject(DataGateway).supportsGoogleLogin).toBe(true);
+  });
+
+  it('gives the HTTP gateway when configured so', () => {
+    TestBed.configureTestingModule({ providers: [provideDataGateway('http', '/api')] });
+
+    expect(TestBed.inject(DataGateway)).toBeInstanceOf(HttpDataGateway);
+  });
+});

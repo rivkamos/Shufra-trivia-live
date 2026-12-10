@@ -2,6 +2,8 @@ export interface AppConfig {
   readonly databaseUrl: string;
   /** 0 picks a free port. */
   readonly port: number;
+  /** Send the session cookie over HTTPS only. Default true. */
+  readonly secureCookies?: boolean;
 }
 
 const DEFAULT_PORT = 3000;
@@ -14,5 +16,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
     throw new Error('PORT must be a whole number between 0 and 65535');
   }
-  return { databaseUrl, port };
+  const secure = env['COOKIE_SECURE'] || 'true';
+  if (secure !== 'true' && secure !== 'false') {
+    throw new Error('COOKIE_SECURE must be true or false');
+  }
+  return { databaseUrl, port, secureCookies: secure === 'true' };
 }

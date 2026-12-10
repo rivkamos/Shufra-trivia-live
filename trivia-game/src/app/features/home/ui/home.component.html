@@ -26,8 +26,10 @@
         <p class="autherror" role="alert">{{ error() }}</p>
         <button class="glowbtn" type="submit" [disabled]="busy()">{{ mode() === 'login' ? 'כניסה' : 'הרשמה' }}</button>
       </form>
-      <!-- Secondary on purpose: the form's submit is the screen's one glowing button. -->
-      <button class="googlebtn" type="button" [disabled]="busy()" (click)="google()">התחברות עם Google</button>
+      @if (offersGoogle) {
+        <!-- Secondary on purpose: the form's submit is the screen's one glowing button. -->
+        <button class="googlebtn" type="button" [disabled]="busy()" (click)="google()">התחברות עם Google</button>
+      }
       <button class="linkbtn" type="button" (click)="switchMode()">
         {{ mode() === 'login' ? 'אין לך חשבון? הרשמה' : 'כבר רשומים? התחברות' }}
       </button>

@@ -10,7 +10,10 @@ export const AUTH_MESSAGES: Record<AuthError, string> = {
   'invalid-credentials': 'האימייל או הסיסמה שגויים. נסו שוב.',
   'duplicate-email': 'כבר קיים חשבון עם האימייל הזה. נסו להתחבר, גם עם Google.',
   'invalid-input': `יש להזין אימייל תקין וסיסמה של ${MIN_PASSWORD_LENGTH} תווים לפחות.`,
+  'too-many-attempts': 'יותר מדי ניסיונות התחברות. נסו שוב בעוד כמה דקות.',
 };
+
+export const SERVER_UNREACHABLE = 'לא הצלחנו להתחבר לשרת. נסו שוב.';
 
 @Component({
   selector: 'app-home',
@@ -23,6 +26,7 @@ export class Home {
   private readonly gateway = inject(DataGateway);
   private readonly router = inject(Router);
   private readonly pendingTasks = inject(PendingTasks);
+  protected readonly offersGoogle = this.gateway.supportsGoogleLogin;
 
   protected readonly mode = signal<'login' | 'signup'>('login');
   protected readonly email = signal('');
@@ -67,6 +71,9 @@ export class Home {
       } else {
         this.error.set(AUTH_MESSAGES[result.error]);
       }
+    } catch {
+      this.busy.set(false);
+      this.error.set(SERVER_UNREACHABLE);
     } finally {
       done();
     }

@@ -3,14 +3,14 @@ import { PreloadAllModules, provideRouter, withPreloading } from '@angular/route
 import { routes } from './app.routes';
 import { ANSWER_CHANNEL } from './core/tokens';
 import { BroadcastAnswerChannel } from './core/data/broadcast-answer-channel';
-import { DataGateway } from './core/data/data-gateway';
-import { MockDataGateway } from './core/data/mock-data-gateway';
+import { provideDataGateway } from './core/data/provide-data-gateway';
+import { environment } from '../environments/environment';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes, withPreloading(PreloadAllModules)),
-    { provide: DataGateway, useClass: MockDataGateway },
+    provideDataGateway(environment.dataGateway, environment.apiUrl),
     { provide: ANSWER_CHANNEL, useFactory: () => new BroadcastAnswerChannel() },
   ],
 };

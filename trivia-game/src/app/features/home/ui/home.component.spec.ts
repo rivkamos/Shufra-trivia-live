@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { DataGateway } from '../../../core/data/data-gateway';
 import { MockDataGateway } from '../../../core/data/mock-data-gateway';
-import { AUTH_MESSAGES, Home } from './home.component';
+import { AUTH_MESSAGES, Home, SERVER_UNREACHABLE } from './home.component';
 
 describe('Home screen', () => {
   async function submit(email: string, password: string, signup = false) {
@@ -63,5 +63,37 @@ describe('Home screen', () => {
 
     expect(await gateway.currentOrganizer()).toBeDefined();
     expect(navigate).toHaveBeenCalledWith('/organizer');
+  });
+});
+
+describe('Home screen with a gateway that talks to a server', () => {
+  async function render(gateway: Partial<DataGateway>) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: DataGateway, useValue: { currentOrganizer: async () => undefined, ...gateway } },
+      ],
+    });
+    const fixture = TestBed.createComponent(Home);
+    await fixture.whenStable();
+    return fixture;
+  }
+
+  it('offers no Google button where Google login is not available', async () => {
+    const fixture = await render({ supportsGoogleLogin: false });
+
+    expect((fixture.nativeElement as HTMLElement).querySelector('.googlebtn')).toBeNull();
+  });
+
+  it('says so, and stays usable, when the server cannot be reached', async () => {
+    const fixture = await render({ login: () => Promise.reject(new Error('offline')) });
+    const el = fixture.nativeElement as HTMLElement;
+
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(el.querySelector('.autherror')?.textContent).toContain(SERVER_UNREACHABLE);
+    expect(el.querySelector<HTMLButtonElement>('.glowbtn')!.disabled).toBe(false);
   });
 });
