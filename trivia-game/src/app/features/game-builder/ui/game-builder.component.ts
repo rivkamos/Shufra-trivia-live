@@ -3,7 +3,9 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DataGateway } from '../../../core/data/data-gateway';
 import {
   MAX_ANSWERS,
+  MAX_QUESTIONS_PER_GAME,
   MAX_QUESTION_SECONDS,
+  MAX_QUESTION_TEXT_LENGTH,
   MIN_QUESTION_SECONDS,
 } from '../../../core/domain/question-validation';
 import {
@@ -29,6 +31,8 @@ export const QUESTION_MESSAGES: Record<QuestionError, string> = {
   'not-signed-in': 'ההתחברות פגה. התחברו מחדש.',
   'not-found': 'המשחק לא נמצא.',
   'text-required': 'יש לכתוב את נוסח השאלה.',
+  'text-too-long': `נוסח השאלה ארוך מדי. עד ${MAX_QUESTION_TEXT_LENGTH} תווים.`,
+  'too-many-questions': `אפשר להוסיף עד ${MAX_QUESTIONS_PER_GAME} שאלות למשחק.`,
   'too-few-answers': 'יש להזין לפחות 2 תשובות.',
   'too-many-answers': `אפשר להזין עד ${MAX_ANSWERS} תשובות.`,
   'no-correct-answer': 'יש לסמן תשובה נכונה אחת.',

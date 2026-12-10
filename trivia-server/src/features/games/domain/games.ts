@@ -1,8 +1,13 @@
 import {
+  MAX_BANK_QUESTIONS,
+  MAX_GAMES_PER_ORGANIZER,
+  MAX_QUESTIONS_PER_GAME,
   buildNewGame,
   copyTitle,
   newRoomCode,
+  pickRoomCode,
   toPlayableGame,
+  type BankError,
   type BankQuestion,
   type Game,
   type GameError,
@@ -22,7 +27,10 @@ import { checkQuestion } from './question-input';
 
 export type GameOutcome<E> = { ok: true; game: OrganizerGame } | { ok: false; error: E };
 
-const ROOM_CODE_ATTEMPTS = 100;
+/** Random draws before looking up which codes are free. */
+const BLIND_ROOM_CODE_DRAWS = 3;
+/** Each further miss means another game took the chosen free code just now. */
+const ROOM_CODE_ATTEMPTS = 20;
 
 const notFound = { ok: false, error: 'not-found' } as const;
 
@@ -49,22 +57,17 @@ export class Games {
   async create(ownerId: string, input: NewGameInput): Promise<GameOutcome<GameError>> {
     const built = buildNewGame(input);
     if (!built.ok) return built;
-    return { ok: true, game: await this.store(ownerId, { ...built.value, questions: [] }) };
+    return this.store(ownerId, { ...built.value, questions: [] });
   }
 
   async duplicate(ownerId: string, gameId: string): Promise<GameOutcome<GameError>> {
-    const mine = await this.games.list(ownerId);
-    const source = mine.find((game) => game.id === gameId);
+    const source = await this.games.find(ownerId, gameId);
     if (!source) return notFound;
-    const copy = await this.store(ownerId, {
-      title: copyTitle(
-        source.title,
-        mine.map((game) => game.title),
-      ),
+    return this.store(ownerId, {
+      title: copyTitle(source.title, await this.games.titles(ownerId)),
       gameNumber: source.gameNumber,
       questions: source.questions.map(withoutId),
     });
-    return { ok: true, game: copy };
   }
 
   async playable(ownerId: string, gameId: string): Promise<Game | undefined> {
@@ -75,7 +78,9 @@ export class Games {
   addQuestion(ownerId: string, gameId: string, input: QuestionInput) {
     return this.change(ownerId, gameId, (questions) => {
       const built = checkQuestion(input);
-      return built.ok ? [...questions, built.question] : built.error;
+      if (!built.ok) return built.error;
+      if (questions.length >= MAX_QUESTIONS_PER_GAME) return 'too-many-questions';
+      return [...questions, built.question];
     });
   }
 
@@ -115,11 +120,12 @@ export class Games {
     ownerId: string,
     gameId: string,
     index: number,
-  ): Promise<{ ok: true; bank: BankQuestion[] } | typeof notFound> {
+  ): Promise<{ ok: true; bank: BankQuestion[] } | { ok: false; error: BankError }> {
     const game = await this.games.find(ownerId, gameId);
     const question = game?.questions[index];
     if (!question) return notFound;
-    await this.bank.add(ownerId, withoutId(question));
+    const added = await this.bank.add(ownerId, withoutId(question), MAX_BANK_QUESTIONS);
+    if (!added) return { ok: false, error: 'bank-full' };
     return { ok: true, bank: await this.bank.list(ownerId) };
   }
 
@@ -127,11 +133,11 @@ export class Games {
   async importFromBank(ownerId: string, gameId: string, bankIds: readonly string[]) {
     const wanted = new Set(bankIds);
     const chosen = (await this.bank.list(ownerId)).filter((entry) => wanted.has(entry.id));
-    return this.change(ownerId, gameId, (questions) =>
-      chosen.length === wanted.size
-        ? [...questions, ...chosen.map((entry) => entry.question)]
-        : 'not-found',
-    );
+    return this.change(ownerId, gameId, (questions) => {
+      if (chosen.length !== wanted.size) return 'not-found';
+      if (questions.length + chosen.length > MAX_QUESTIONS_PER_GAME) return 'too-many-questions';
+      return [...questions, ...chosen.map((entry) => entry.question)];
+    });
   }
 
   /** `edit` answers with the new questions, or with why it refuses. */
@@ -155,11 +161,21 @@ export class Games {
   private async store(
     ownerId: string,
     game: Omit<NewStoredGame, 'roomCode'>,
-  ): Promise<OrganizerGame> {
+  ): Promise<GameOutcome<GameError>> {
     for (let attempt = 0; attempt < ROOM_CODE_ATTEMPTS; attempt++) {
-      const stored = await this.games.create(ownerId, { ...game, roomCode: newRoomCode() });
-      if (stored) return stored;
+      const roomCode =
+        attempt < BLIND_ROOM_CODE_DRAWS
+          ? newRoomCode()
+          : pickRoomCode(new Set(await this.games.takenRoomCodes()));
+      if (!roomCode) return { ok: false, error: 'no-free-room-code' };
+      const stored = await this.games.create(
+        ownerId,
+        { ...game, roomCode },
+        MAX_GAMES_PER_ORGANIZER,
+      );
+      if (stored === 'too-many-games') return { ok: false, error: stored };
+      if (stored !== 'room-code-taken') return { ok: true, game: stored };
     }
-    throw new Error('no free room code');
+    throw new Error('room codes kept being taken');
   }
 }

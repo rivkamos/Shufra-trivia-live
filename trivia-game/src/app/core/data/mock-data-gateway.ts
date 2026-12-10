@@ -1,9 +1,14 @@
-import { sameQuestion } from '../domain/question-bank';
-import { buildQuestion } from '../domain/question-validation';
+import { MAX_BANK_QUESTIONS, sameQuestion } from '../domain/question-bank';
+import { MAX_QUESTIONS_PER_GAME, buildQuestion } from '../domain/question-validation';
 import { normalizePhone } from '../domain/phone-number';
 import { copyTitle } from '../domain/copy-title';
 import { demoGame } from '../domain/demo-game';
-import { buildNewGame, newRoomCode, toPlayableGame } from '../domain/game-rules';
+import {
+  MAX_GAMES_PER_ORGANIZER,
+  buildNewGame,
+  pickRoomCode,
+  toPlayableGame,
+} from '../domain/game-rules';
 import {
   AddQuestionResult,
   AuthResult,
@@ -92,10 +97,12 @@ export class MockDataGateway extends DataGateway {
     if (!this.session) return { ok: false, error: 'not-signed-in' };
     const built = buildNewGame(input);
     if (!built.ok) return built;
+    const room = this.roomForGame(this.session.email);
+    if (!room.ok) return room;
     const game = {
       id: crypto.randomUUID(),
       ...built.value,
-      roomCode: this.newRoomCode(),
+      roomCode: room.roomCode,
       questions: [],
       participants: [],
       owner: this.session.email,
@@ -114,6 +121,8 @@ export class MockDataGateway extends DataGateway {
     const mine = this.games.filter((g) => g.owner === owner);
     const source = mine.find((g) => g.id === gameId);
     if (!source) return { ok: false, error: 'not-found' };
+    const room = this.roomForGame(owner);
+    if (!room.ok) return room;
     const copy = {
       id: crypto.randomUUID(),
       title: copyTitle(
@@ -121,7 +130,7 @@ export class MockDataGateway extends DataGateway {
         mine.map((g) => g.title),
       ),
       gameNumber: source.gameNumber,
-      roomCode: this.newRoomCode(),
+      roomCode: room.roomCode,
       // Ids are dropped so the copy gets its own (see toPublic).
       questions: source.questions.map((q) => structuredClone(withoutId(q))),
       participants: [],
@@ -131,12 +140,18 @@ export class MockDataGateway extends DataGateway {
     return { ok: true, game: toPublic(copy) };
   }
 
-  /** A 4-digit code no other game holds, so a phone never lands in the wrong room. */
-  private newRoomCode(): string {
-    let code: string;
-    do code = newRoomCode();
-    while (this.games.some((g) => g.roomCode === code));
-    return code;
+  /**
+   * The code for one more game of `owner`, if they may have one. No other game holds it, so a phone
+   * never lands in the wrong room.
+   */
+  private roomForGame(
+    owner: string,
+  ): { ok: true; roomCode: string } | { ok: false; error: 'too-many-games' | 'no-free-room-code' } {
+    if (this.games.filter((g) => g.owner === owner).length >= MAX_GAMES_PER_ORGANIZER) {
+      return { ok: false, error: 'too-many-games' };
+    }
+    const roomCode = pickRoomCode(new Set(this.games.map((g) => g.roomCode)));
+    return roomCode ? { ok: true, roomCode } : { ok: false, error: 'no-free-room-code' };
   }
 
   async addQuestion(gameId: string, input: QuestionInput): Promise<AddQuestionResult> {
@@ -145,6 +160,9 @@ export class MockDataGateway extends DataGateway {
     if (!game) return { ok: false, error: 'not-found' };
     const built = buildQuestion(input);
     if (!built.ok) return built;
+    if (game.questions.length >= MAX_QUESTIONS_PER_GAME) {
+      return { ok: false, error: 'too-many-questions' };
+    }
     game.questions.push({ id: crypto.randomUUID(), ...built.question });
     return { ok: true, game: toPublic(game) };
   }
@@ -311,8 +329,11 @@ export class MockDataGateway extends DataGateway {
     // The bank holds content only; an id belongs to one question in one game.
     const question = withoutId(found.game.questions[index]);
     const { owner } = found.game;
-    if (!this.bank.some((b) => b.owner === owner && sameQuestion(b.question, question)))
+    const mine = this.bank.filter((b) => b.owner === owner);
+    if (!mine.some((b) => sameQuestion(b.question, question))) {
+      if (mine.length >= MAX_BANK_QUESTIONS) return { ok: false, error: 'bank-full' };
       this.bank.push({ id: crypto.randomUUID(), question: structuredClone(question), owner });
+    }
     return { ok: true, bank: await this.listBankQuestions() };
   }
 
@@ -328,6 +349,9 @@ export class MockDataGateway extends DataGateway {
     const wanted = new Set(bankIds);
     const chosen = (await this.listBankQuestions()).filter((b) => wanted.has(b.id));
     if (!game || chosen.length !== wanted.size) return { ok: false, error: 'not-found' };
+    if (game.questions.length + chosen.length > MAX_QUESTIONS_PER_GAME) {
+      return { ok: false, error: 'too-many-questions' };
+    }
     game.questions.push(...chosen.map((b) => b.question));
     return { ok: true, game: toPublic(game) };
   }

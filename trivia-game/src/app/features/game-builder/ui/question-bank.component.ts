@@ -9,12 +9,15 @@ import {
 } from '@angular/core';
 import { DataGateway } from '../../../core/data/data-gateway';
 import { BankError, BankQuestion, OrganizerGame, Question } from '../../../core/domain/model';
-import { sameQuestion } from '../../../core/domain/question-bank';
+import { MAX_BANK_QUESTIONS, sameQuestion } from '../../../core/domain/question-bank';
+import { MAX_QUESTIONS_PER_GAME } from '../../../core/domain/question-validation';
 
 /** Hebrew text for each reason the gateway can refuse a bank action. */
 export const BANK_MESSAGES: Record<BankError, string> = {
   'not-signed-in': 'ההתחברות פגה. התחברו מחדש.',
   'not-found': 'השאלה או המשחק לא נמצאו.',
+  'bank-full': `המאגר מלא. אפשר לשמור בו עד ${MAX_BANK_QUESTIONS} שאלות.`,
+  'too-many-questions': `אפשר להוסיף עד ${MAX_QUESTIONS_PER_GAME} שאלות למשחק.`,
 };
 
 /** The organizer's question bank, shown inside a game's builder: pick questions and import copies. */

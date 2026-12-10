@@ -13,7 +13,9 @@ import { DEFAULT_QUESTION_SECONDS } from '../../../core/domain/game-core';
 import { normalizePhone, toDisplayPhone } from '../../../core/domain/phone-number';
 import {
   MAX_ANSWERS,
+  MAX_QUESTIONS_PER_GAME,
   MAX_QUESTION_SECONDS,
+  MAX_QUESTION_TEXT_LENGTH,
   MIN_QUESTION_SECONDS,
 } from '../../../core/domain/question-validation';
 import {
@@ -29,6 +31,8 @@ import {
 
 const QUESTION_ERRORS: Partial<Record<QuestionError, string>> = {
   'text-required': 'יש לכתוב את נוסח השאלה.',
+  'text-too-long': `נוסח השאלה ארוך מדי. עד ${MAX_QUESTION_TEXT_LENGTH} תווים.`,
+  'too-many-questions': `אפשר להוסיף עד ${MAX_QUESTIONS_PER_GAME} שאלות למשחק.`,
   'too-few-answers': 'יש להזין לפחות 2 תשובות.',
   'no-correct-answer': 'יש לסמן תשובה נכונה אחת.',
   'multiple-correct-answers': 'אפשר לסמן רק תשובה נכונה אחת.',

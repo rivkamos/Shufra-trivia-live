@@ -1,5 +1,7 @@
 import { Question } from './model';
 
+export const MAX_BANK_QUESTIONS = 200;
+
 /** True when two questions have identical content, media and timer included. */
 export function sameQuestion(a: Question, b: Question): boolean {
   return (

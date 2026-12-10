@@ -16,13 +16,22 @@ export interface NewStoredGame extends NewGameInput {
  */
 export type QuestionsChange = (questions: readonly Question[]) => readonly Question[] | undefined;
 
-/** Games and their questions. Every method sees only the owner's games. */
+export type CreateRefusal = 'too-many-games' | 'room-code-taken';
+
+/** Games and their questions. Every method but takenRoomCodes sees only the owner's games. */
 export interface GameRepository {
   /** Oldest first. */
   list(ownerId: string): Promise<OrganizerGame[]>;
   find(ownerId: string, gameId: string): Promise<OrganizerGame | undefined>;
-  /** Undefined when another game holds the room code. */
-  create(ownerId: string, game: NewStoredGame): Promise<OrganizerGame | undefined>;
+  titles(ownerId: string): Promise<string[]>;
+  /** The room codes of everyone's games. */
+  takenRoomCodes(): Promise<string[]>;
+  /** Refuses an owner who has `maxGames` already, even when asked several times at once. */
+  create(
+    ownerId: string,
+    game: NewStoredGame,
+    maxGames: number,
+  ): Promise<OrganizerGame | CreateRefusal>;
   /**
    * Applies the change with the game locked, so concurrent changes do not lose each other.
    * The game after it, or undefined when the owner has no such game.
@@ -37,8 +46,11 @@ export interface GameRepository {
 export interface QuestionBankRepository {
   /** Oldest first. */
   list(ownerId: string): Promise<BankQuestion[]>;
-  /** Does nothing when identical content is already there. */
-  add(ownerId: string, question: Question): Promise<void>;
+  /**
+   * Does nothing when identical content is already there. False when it is not, and the bank holds
+   * `maxQuestions` already, even when asked several times at once.
+   */
+  add(ownerId: string, question: Question, maxQuestions: number): Promise<boolean>;
 }
 
 export const GAMES = Symbol('GAMES');

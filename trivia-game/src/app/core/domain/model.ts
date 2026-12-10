@@ -124,12 +124,21 @@ export interface QuestionInput {
   videoUrl?: string;
 }
 
-export type GameError = 'not-signed-in' | 'title-required' | 'invalid-phone' | 'not-found';
+export type GameError =
+  | 'not-signed-in'
+  | 'title-required'
+  | 'title-too-long'
+  | 'invalid-phone'
+  | 'not-found'
+  | 'too-many-games'
+  | 'no-free-room-code';
 
 export type QuestionError =
   | 'not-signed-in'
   | 'not-found'
   | 'text-required'
+  | 'text-too-long'
+  | 'too-many-questions'
   | 'too-few-answers'
   | 'too-many-answers'
   | 'no-correct-answer'
@@ -188,6 +197,6 @@ export interface BankQuestion {
   question: Question;
 }
 
-export type BankError = 'not-signed-in' | 'not-found';
+export type BankError = 'not-signed-in' | 'not-found' | 'bank-full' | 'too-many-questions';
 export type BankResult = { ok: true; bank: BankQuestion[] } | { ok: false; error: BankError };
 export type BankImportResult = { ok: true; game: OrganizerGame } | { ok: false; error: BankError };

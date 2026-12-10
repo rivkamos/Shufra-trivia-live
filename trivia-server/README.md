@@ -141,6 +141,11 @@ else's id answers 404 `not-found`. `:index` is the question's position, from 0.
 The rules are the client's, and an image's bytes must also match its declared type. An image is a
 data URL of at most 400,000 characters; a JSON body over 1mb gets 413.
 
+Limits, from the client's domain: 50 games per organizer (409 `too-many-games`), 100 questions per
+game (400 `too-many-questions`), 200 bank questions (400 `bank-full`), 100 characters in a game's
+title (400 `title-too-long`) and 300 in a question (400 `text-too-long`). A copy's title is shortened
+to fit. Room codes are shared by all organizers; 409 `no-free-room-code` when all 9,000 are held.
+
 ## Database access and migrations
 
 Plain SQL over [`pg`](https://node-postgres.com), no ORM. Migrations are files named

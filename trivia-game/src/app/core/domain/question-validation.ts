@@ -6,6 +6,8 @@ export const MIN_ANSWERS = 2;
 export const MAX_ANSWERS = 4;
 export const MIN_QUESTION_SECONDS = 5;
 export const MAX_QUESTION_SECONDS = 120;
+export const MAX_QUESTION_TEXT_LENGTH = 300;
+export const MAX_QUESTIONS_PER_GAME = 100;
 
 /** Pure rules for a question typed in the builder. Blank answers are ignored. */
 export function buildQuestion(
@@ -13,6 +15,7 @@ export function buildQuestion(
 ): { ok: true; question: Question } | { ok: false; error: QuestionError } {
   const text = input.text.trim();
   if (!text) return { ok: false, error: 'text-required' };
+  if (text.length > MAX_QUESTION_TEXT_LENGTH) return { ok: false, error: 'text-too-long' };
   const answers = input.answers
     .map((a) => ({ text: a.text.trim(), correct: a.correct }))
     .filter((a) => a.text !== '');

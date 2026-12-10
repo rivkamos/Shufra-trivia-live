@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { Router, RouterLink } from '@angular/router';
 import { DataGateway } from '../../../core/data/data-gateway';
 import { SERVER_UNREACHABLE } from '../../../core/data/server-status';
+import { MAX_GAMES_PER_ORGANIZER, MAX_GAME_TITLE_LENGTH } from '../../../core/domain/game-rules';
 import { GameError, OrganizerGame } from '../../../core/domain/model';
 
 /** Hebrew text for each reason the gateway can refuse a new or duplicated game. */
@@ -10,6 +11,9 @@ export const GAME_MESSAGES: Record<GameError, string> = {
   'title-required': 'יש להזין שם למשחק.',
   'invalid-phone': 'יש להזין מספר טלפון תקין להתקשרות, לדוגמה 03-555-0199.',
   'not-found': 'המשחק לא נמצא.',
+  'title-too-long': `שם המשחק ארוך מדי. עד ${MAX_GAME_TITLE_LENGTH} תווים.`,
+  'too-many-games': `הגעתם למספר המשחקים המרבי (${MAX_GAMES_PER_ORGANIZER}).`,
+  'no-free-room-code': 'אין כרגע קוד חדר פנוי. נסו שוב מאוחר יותר.',
 };
 
 /** Protected organizer area: the organizer's games and a form to create one. */

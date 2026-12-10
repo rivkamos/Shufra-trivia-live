@@ -1,7 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { OrganizerGame, Question } from '../../../core/client-domain';
 import { DATABASE, type Database, type Queryable } from '../../../core/database/database';
-import type { GameRepository, NewStoredGame, QuestionsChange } from '../domain/game-repository';
+import type {
+  CreateRefusal,
+  GameRepository,
+  NewStoredGame,
+  QuestionsChange,
+} from '../domain/game-repository';
+import { lockOwner } from './owner-lock';
 import { isUuid } from './uuid';
 
 type GameRow = Pick<OrganizerGame, 'id' | 'title' | 'gameNumber' | 'roomCode'>;
@@ -116,19 +122,44 @@ export class PgGameRepository implements GameRepository {
     return (await withContent(this.database, games))[0];
   }
 
-  create(ownerId: string, game: NewStoredGame): Promise<OrganizerGame | undefined> {
+  async titles(ownerId: string): Promise<string[]> {
+    const rows = await this.database.query<{ title: string }>(
+      'SELECT title FROM games WHERE owner_id = $1',
+      [ownerId],
+    );
+    return rows.map((row) => row.title);
+  }
+
+  async takenRoomCodes(): Promise<string[]> {
+    const rows = await this.database.query<{ roomCode: string }>(
+      'SELECT room_code AS "roomCode" FROM games',
+    );
+    return rows.map((row) => row.roomCode);
+  }
+
+  create(
+    ownerId: string,
+    game: NewStoredGame,
+    maxGames: number,
+  ): Promise<OrganizerGame | CreateRefusal> {
     return this.database.transaction(async (tx) => {
+      await lockOwner(tx, ownerId);
+      const [held] = await tx.query<{ count: number }>(
+        'SELECT count(*)::int AS count FROM games WHERE owner_id = $1',
+        [ownerId],
+      );
+      if (held!.count >= maxGames) return 'too-many-games';
       const rows = await tx.query<GameRow>(
         `INSERT INTO games (owner_id, title, game_number, room_code) VALUES ($1, $2, $3, $4)
          ON CONFLICT (room_code) DO NOTHING RETURNING ${GAME_COLUMNS}`,
         [ownerId, game.title, game.gameNumber, game.roomCode],
       );
       const [row] = rows;
-      if (!row) return undefined;
+      if (!row) return 'room-code-taken';
       for (const [position, question] of game.questions.entries()) {
         await insertQuestion(tx, row.id, position, question);
       }
-      return (await withContent(tx, rows))[0];
+      return (await withContent(tx, rows))[0]!;
     });
   }
 

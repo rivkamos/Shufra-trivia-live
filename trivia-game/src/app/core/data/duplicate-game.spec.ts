@@ -51,18 +51,17 @@ describe('duplicating a game through the data gateway', () => {
 
   it('never gives the copy a room code another game holds', async () => {
     const { gateway, source } = await withSourceGame();
-    const roll = (code: number): number => (code - 1000 + 0.5) / 9000;
-    const free = source.roomCode === '1234' ? 1235 : 1234;
+    // The draw that gave the source its code would, if codes in use could be drawn, give it again.
     const random = vi
       .spyOn(Math, 'random')
-      .mockReturnValueOnce(roll(Number(source.roomCode)))
-      .mockReturnValueOnce(roll(free));
+      .mockReturnValue((Number(source.roomCode) - 1000 + 0.5) / 9000);
 
     const result = await gateway.duplicateGame(source.id);
     random.mockRestore();
 
     if (!result.ok) throw new Error(result.error);
-    expect(result.game.roomCode).toBe(String(free));
+    expect(result.game.roomCode).toMatch(/^\d{4}$/);
+    expect(result.game.roomCode).not.toBe(source.roomCode);
   });
 
   it('numbers further copies so each has its own name', async () => {

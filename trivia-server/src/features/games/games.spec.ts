@@ -1,5 +1,15 @@
+import { Client } from 'pg';
 import { startTestApp, type TestApp, type TestClient } from '../../../test/support/test-app';
-import type { BankQuestion, Game, OrganizerGame } from '../../core/client-domain';
+import {
+  MAX_BANK_QUESTIONS,
+  MAX_GAME_TITLE_LENGTH,
+  MAX_GAMES_PER_ORGANIZER,
+  MAX_QUESTION_TEXT_LENGTH,
+  MAX_QUESTIONS_PER_GAME,
+  type BankQuestion,
+  type Game,
+  type OrganizerGame,
+} from '../../core/client-domain';
 
 const NUMBER = '03-555-0199';
 const png = (extraBytes = 0): string =>
@@ -323,6 +333,108 @@ describe('games and questions over HTTP (real Postgres)', () => {
         : method === 'PUT'
           ? client.put(path, body)
           : client.post(path, body);
+
+  async function sql(text: string, params: unknown[] = []): Promise<void> {
+    const client = new Client({ connectionString: server.database.url });
+    await client.connect();
+    try {
+      await client.query(text, params);
+    } finally {
+      await client.end();
+    }
+  }
+
+  it('caps the games of one organizer, even when they are created at once', async () => {
+    const first = await newGame();
+    const create = () => dana.post('/api/games', { title: 'עוד', gameNumber: NUMBER });
+    for (let i = 2; i < MAX_GAMES_PER_ORGANIZER; i++) await newGame();
+
+    const statuses = (await Promise.all([create(), create(), create()])).map((r) => r.status);
+
+    expect(statuses.sort()).toEqual([201, 409, 409]);
+    const full = { status: 409, body: fail('too-many-games') };
+    expect(await create()).toMatchObject(full);
+    expect(await dana.post(`/api/games/${first}/duplicate`)).toMatchObject(full);
+    expect(await listGames()).toHaveLength(MAX_GAMES_PER_ORGANIZER);
+    await newGame(await server.signedInClient());
+  });
+
+  it('limits the title and the question text, and shortens the title of a copy', async () => {
+    const title = 'א'.repeat(MAX_GAME_TITLE_LENGTH);
+    expect(await dana.post('/api/games', { title: `${title}א`, gameNumber: NUMBER })).toMatchObject(
+      {
+        status: 400,
+        body: fail('title-too-long'),
+      },
+    );
+    const id = await newGame(dana, title);
+    const long = input('א'.repeat(MAX_QUESTION_TEXT_LENGTH + 1));
+
+    expect(await dana.post(`/api/games/${id}/questions`, long)).toMatchObject({
+      status: 400,
+      body: fail('text-too-long'),
+    });
+    const copy = gameOf((await dana.post(`/api/games/${id}/duplicate`)).body);
+    expect(copy.title).toHaveLength(MAX_GAME_TITLE_LENGTH);
+  });
+
+  it('caps the questions of a game, added or imported', async () => {
+    const id = await gameWith('א');
+    await dana.post(`/api/games/${id}/questions/0/bank`);
+    await sql(
+      `INSERT INTO questions (game_id, position, text, options, correct_index)
+       SELECT $1, n, 'ש', ARRAY['א','ב'], 0 FROM generate_series(1, $2::int) n`,
+      [id, MAX_QUESTIONS_PER_GAME - 1],
+    );
+    const full = { status: 400, body: fail('too-many-questions') };
+    const bankIds = [(await bank())[0]!.id];
+
+    expect(await dana.post(`/api/games/${id}/questions`, input('עוד'))).toMatchObject(full);
+    expect(await dana.post(`/api/games/${id}/import-from-bank`, { bankIds })).toMatchObject(full);
+    expect((await listGames())[0]!.questions).toHaveLength(MAX_QUESTIONS_PER_GAME);
+  });
+
+  it('caps the bank, still accepting what is already in it', async () => {
+    const id = await gameWith('א', 'ב', 'ג');
+    await dana.post(`/api/games/${id}/questions/0/bank`);
+    await sql(
+      `INSERT INTO bank_questions (owner_id, question)
+       SELECT owner_id, jsonb_build_object('text', n::text)
+       FROM games, generate_series(1, $2::int) n WHERE games.id = $1`,
+      [id, MAX_BANK_QUESTIONS - 2],
+    );
+    const save = (index: number) => dana.post(`/api/games/${id}/questions/${index}/bank`);
+
+    // One place is left for two new questions.
+    const results = await Promise.all([save(1), save(2)]);
+
+    expect(results.map((r) => r.status).sort()).toEqual([200, 400]);
+    expect(results.find((r) => r.status === 400)!.body).toEqual(fail('bank-full'));
+    expect(await save(0)).toMatchObject({ status: 200 });
+    expect(await bank()).toHaveLength(MAX_BANK_QUESTIONS);
+  });
+
+  it('still finds a room code when one is left, and says so when none is', async () => {
+    const held = new Set((await listGames()).map((g) => g.roomCode));
+    // Another organizer holds the codes, so the one under test stays below their own cap.
+    const theirs = await newGame(await server.signedInClient());
+    const create = () => dana.post('/api/games', { title: 'צפוף', gameNumber: NUMBER });
+    const free = gameOf((await create()).body).roomCode;
+    expect(held.has(free)).toBe(false);
+    await sql(`DELETE FROM games WHERE room_code = $1`, [free]);
+    await sql(
+      `INSERT INTO games (owner_id, title, game_number, room_code)
+       SELECT owner_id, 'filler', '0', n::text FROM games, generate_series(1000, 9999) n
+       WHERE games.id = $1 AND n::text <> $2 ON CONFLICT (room_code) DO NOTHING`,
+      [theirs, free],
+    );
+    try {
+      expect(gameOf((await create()).body).roomCode).toBe(free);
+      expect(await create()).toMatchObject({ status: 409, body: fail('no-free-room-code') });
+    } finally {
+      await sql(`DELETE FROM games WHERE title = 'filler'`);
+    }
+  });
 
   it("hides and protects another organizer's games and bank", async () => {
     const id = await gameWith('א', 'ב');
