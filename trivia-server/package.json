@@ -8,14 +8,15 @@
   },
   "scripts": {
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
-    "build": "npm run clean && tsc -p tsconfig.build.json",
+    "build": "npm run clean && tsc -p tsconfig.build.json && npm run build:client",
     "start": "node --env-file-if-exists=.env --enable-source-maps dist/trivia-server/src/main.js",
     "migrate": "npm run build && node --env-file-if-exists=.env --enable-source-maps dist/trivia-server/src/core/database/migrate-cli.js",
     "db:dev": "node --env-file-if-exists=.env scripts/dev-db.mjs",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint . && npm run lint:arch && npm run typecheck",
-    "lint:arch": "node scripts/check-architecture.mjs"
+    "lint:arch": "node scripts/check-architecture.mjs",
+    "build:client": "npm --prefix ../trivia-game ci --include=dev && npm --prefix ../trivia-game run build -- --configuration=production,http"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.3",
