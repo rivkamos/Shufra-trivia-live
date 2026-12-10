@@ -9,13 +9,20 @@ import { CSRF_HEADER } from '../client-domain';
  */
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
+export function passesCsrfCheck(request: {
+  method: string;
+  headers: Record<string, unknown>;
+}): boolean {
+  return SAFE_METHODS.has(request.method) || !!request.headers[CSRF_HEADER];
+}
+
 @Injectable()
 export class CsrfGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const request = context
       .switchToHttp()
       .getRequest<{ method: string; headers: Record<string, unknown> }>();
-    if (SAFE_METHODS.has(request.method) || request.headers[CSRF_HEADER]) return true;
+    if (passesCsrfCheck(request)) return true;
     throw apiError(403, 'csrf');
   }
 }

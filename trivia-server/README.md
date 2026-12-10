@@ -146,6 +146,21 @@ game (400 `too-many-questions`), 200 bank questions (400 `bank-full`), 100 chara
 title (400 `title-too-long`) and 300 in a question (400 `text-too-long`). A copy's title is shortened
 to fit. Room codes are shared by all organizers; 409 `no-free-room-code` when all 9,000 are held.
 
+## Participant lists
+
+Signed-in organizers only; another organizer's list answers 404 `not-found`.
+
+| Route | Body |
+| --- | --- |
+| `GET /api/participant-lists` | |
+| `POST /api/participant-lists` | `{ name }` |
+| `POST /api/participant-lists/:listId/participants` | `{ name, phone }` |
+| `PUT` or `DELETE /api/participant-lists/:listId/participants/:participantId` | `{ name, phone }` for `PUT` |
+| `POST /api/participant-lists/:listId/import` | `{ entries: [{ name, phone }] }`, up to 2mb for a signed-in request with the CSRF header, else the general 1mb |
+
+Names are at most 100 characters and a list holds at most 5,000 participants; the rules are in the
+client domain's `participant-input.ts`. Writers of one list take turns.
+
 ## Database access and migrations
 
 Plain SQL over [`pg`](https://node-postgres.com), no ORM. Migrations are files named

@@ -1,7 +1,31 @@
+import { MAX_LIST_SIZE, MAX_NAME_LENGTH } from '../../../core/domain/participant-input';
 import { ImportRow } from './import-parser';
 import { buildImportReport, IMPORT_REASON_MESSAGES } from './import-report';
 
 const row = (line: number, name: string, phone: string): ImportRow => ({ line, name, phone });
+
+describe('import report limits', () => {
+  const row = (line: number, name: string, phone: string) => ({ line, name, phone });
+
+  it('rejects a name that is too long and rows beyond the room left in the list', () => {
+    const existing = Array.from(
+      { length: MAX_LIST_SIZE - 1 },
+      (_, i) => `+97252${String(i).padStart(7, '0')}`,
+    );
+
+    const report = buildImportReport(
+      [
+        row(2, 'א'.repeat(MAX_NAME_LENGTH + 1), '0501111111'),
+        row(3, 'a', '0502222222'),
+        row(4, 'b', '0503333333'),
+      ],
+      existing,
+    );
+
+    expect(report.accepted.map((r) => r.name)).toEqual(['a']);
+    expect(report.rejected.map((r) => r.reason)).toEqual(['name-too-long', 'list-full']);
+  });
+});
 
 describe('import report', () => {
   it('accepts valid rows with normalized phones', () => {
@@ -45,7 +69,9 @@ describe('import report', () => {
       'duplicate-in-file',
       'duplicate-in-list',
       'invalid-phone',
+      'list-full',
       'name-required',
+      'name-too-long',
     ]);
   });
 

@@ -108,10 +108,6 @@ describe('HttpDataGateway', () => {
   it('says clearly which calls are not built yet', async () => {
     expect(gateway.supportsGoogleLogin).toBe(false);
     await expect(gateway.loginWithGoogle()).rejects.toThrow(NotImplementedError);
-    await expect(
-      gateway.updateGameParticipant('g', '1', { name: 'a', phone: '1' }),
-    ).rejects.toThrow('updateGameParticipant is not implemented');
-    await expect(gateway.listParticipantLists()).rejects.toThrow('issue 25');
     await expect(gateway.addGameParticipant('g', { name: 'a', phone: '1' })).rejects.toThrow(
       'issue 26',
     );
@@ -251,6 +247,99 @@ describe('HttpDataGateway: games and questions', () => {
     server.expectOne('/api/demo-game').flush({ ok: true, game: GAME });
 
     expect(await game).toEqual(GAME);
+  });
+});
+
+describe('HttpDataGateway participant lists', () => {
+  const PERSON = { name: 'דנה', phone: '050-1234567' };
+  const LIST = { id: 'l1', name: 'מועדון', participants: [] };
+  let gateway: DataGateway;
+  let server: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideDataGateway('http', '/api'), provideHttpClientTesting()],
+    });
+    gateway = TestBed.inject(DataGateway);
+    server = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => server.verify());
+
+  it.each([
+    [
+      'create',
+      (g: DataGateway) => g.createParticipantList('מועדון'),
+      'POST',
+      '/api/participant-lists',
+      { name: 'מועדון' },
+    ],
+    [
+      'add',
+      (g: DataGateway) => g.addListParticipant('l1', PERSON),
+      'POST',
+      '/api/participant-lists/l1/participants',
+      PERSON,
+    ],
+    [
+      'update',
+      (g: DataGateway) => g.updateListParticipant('l1', 'p1', PERSON),
+      'PUT',
+      '/api/participant-lists/l1/participants/p1',
+      PERSON,
+    ],
+    [
+      'delete',
+      (g: DataGateway) => g.deleteListParticipant('l1', 'p1'),
+      'DELETE',
+      '/api/participant-lists/l1/participants/p1',
+      null,
+    ],
+    [
+      'import',
+      (g: DataGateway) => g.importListParticipants('l1', [PERSON]),
+      'POST',
+      '/api/participant-lists/l1/import',
+      { entries: [PERSON] },
+    ],
+  ])('%s calls its route with the CSRF header', async (_, call, method, url, body) => {
+    const result = call(gateway);
+
+    const request = server.expectOne(url);
+    expect(request.request.method).toBe(method);
+    expect(request.request.body).toEqual(body);
+    expect(request.request.headers.has(CSRF_HEADER)).toBe(true);
+    request.flush({ ok: true, list: LIST });
+    expect(await result).toEqual({ ok: true, list: LIST });
+  });
+
+  it('hands a refusal to the UI as a result', async () => {
+    const result = gateway.addListParticipant('l1', PERSON);
+
+    server
+      .expectOne('/api/participant-lists/l1/participants')
+      .flush({ ok: false, error: 'duplicate-phone' }, { status: 409, statusText: 'No' });
+
+    expect(await result).toEqual({ ok: false, error: 'duplicate-phone' });
+  });
+
+  it('gets the lists, and none when signed out', async () => {
+    const lists = gateway.listParticipantLists();
+    server.expectOne('/api/participant-lists').flush([LIST]);
+    expect(await lists).toEqual([LIST]);
+
+    const signedOut = gateway.listParticipantLists();
+    server
+      .expectOne('/api/participant-lists')
+      .flush({ ok: false, error: 'not-signed-in' }, { status: 401, statusText: 'No' });
+    expect(await signedOut).toEqual([]);
+  });
+
+  it('does not show a broken server as an empty account', async () => {
+    const lists = gateway.listParticipantLists();
+
+    server.expectOne('/api/participant-lists').flush('down', { status: 502, statusText: 'Bad' });
+
+    await expect(lists).rejects.toBeDefined();
   });
 });
 
