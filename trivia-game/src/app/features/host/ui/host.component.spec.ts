@@ -209,7 +209,9 @@ describe('Host screen', () => {
     fixture.detectChanges();
     const row = el.querySelector('.unknownrow')!;
     expect(row.textContent).toContain('לא מוכר');
-    expect(row.textContent).toContain('+972509999999');
+    expect(row.textContent).toContain('050-***-9999');
+    expect(el.textContent).not.toContain('9999999');
+    expect(el.textContent).not.toContain('1234567');
     const assign = Array.from(row.querySelectorAll<HTMLButtonElement>('.smallbtn')).find((b) =>
       b.textContent?.includes('דנה כהן'),
     )!;
@@ -217,6 +219,80 @@ describe('Host screen', () => {
     fixture.detectChanges();
     expect(el.querySelector('.unknownrow')).toBeNull();
     expect(el.querySelector('.chip')?.textContent).toContain('דנה כהן');
+  });
+
+  it('look-alike numbers stay apart on screen, and assigning acts on the real number', async () => {
+    const { el, fixture, phoneEnd, roomCode } = await open(true, undefined, undefined, [
+      '050-1294567',
+    ]);
+    phoneEnd.send({ type: 'join', roomCode, phone: '050-999-9999' });
+    fixture.detectChanges();
+    const button = Array.from(el.querySelectorAll<HTMLButtonElement>('.unknownrow .smallbtn')).find(
+      (b) => b.textContent?.includes('050-**9-4567'),
+    )!;
+    button.click();
+    fixture.detectChanges();
+    const here = Array.from(el.querySelectorAll('.rosterrow.here'));
+    expect(here).toHaveLength(1);
+    expect(here[0].textContent).toContain('050-**9-4567');
+  });
+
+  it('puts the next step above the leaderboard, so a full board cannot push it off screen', async () => {
+    const { el, clickStart, fixture } = await open('demo');
+    await clickStart();
+    for (let i = 0; i < 2; i++) {
+      el.querySelector<HTMLButtonElement>('.pillbtn')!.click();
+      fixture.detectChanges();
+    }
+    const next = el.querySelector('.boardhead .glowbtn, .boardhead .pillbtn')!;
+    const board = el.querySelector('.boardlist')!;
+    expect(next.compareDocumentPosition(board) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(el.querySelectorAll('.glowbtn, .pillbtn')).toHaveLength(1);
+  });
+
+  it('offers a non-glowing way back: to the organizer area, or home from the demo', async () => {
+    const own = await open(true);
+    const link = own.el.querySelector('a[data-leave]')!;
+    expect(link.getAttribute('href')).toBe('/organizer');
+    expect(link.classList).not.toContain('glowbtn');
+    TestBed.resetTestingModule();
+    const demo = await open('demo');
+    expect(demo.el.querySelector('a[data-leave]')?.getAttribute('href')).toBe('/');
+  });
+
+  it('asks before leaving only while there is a game to lose', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { el, fixture, phoneEnd, roomCode, clickStart } = await open(true);
+    const host = fixture.componentInstance;
+    const unload = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const press = () => {
+      el.querySelector<HTMLButtonElement>('.pillbtn, .glowbtn')!.click();
+      fixture.detectChanges();
+    };
+    expect(host.mayLeave()).toBe(true); // empty lobby
+    expect(unload()).toBe(false);
+
+    phoneEnd.send({ type: 'join', roomCode, phone: '050-1234567' });
+    expect(host.mayLeave()).toBe(false);
+    expect(unload()).toBe(true);
+
+    await clickStart();
+    expect(host.mayLeave()).toBe(false);
+    confirm.mockReturnValue(true);
+    expect(host.mayLeave()).toBe(true);
+
+    press(); // close
+    press(); // board
+    press(); // finish
+    confirm.mockClear();
+    expect(host.mayLeave()).toBe(true);
+    expect(unload()).toBe(false);
+    expect(confirm).not.toHaveBeenCalled();
+    confirm.mockRestore();
   });
 
   it('ignoring an unknown caller removes them from the list', async () => {
@@ -239,10 +315,10 @@ describe('Host screen', () => {
       el.querySelectorAll<HTMLButtonElement>('.unknownrow .smallbtn'),
     ).filter((b) => b.textContent?.includes('דנה כהן'));
     expect(buttons).toHaveLength(2);
-    buttons.find((b) => b.textContent?.includes('+972527654321'))!.click();
+    buttons.find((b) => b.textContent?.includes('052-***-4321'))!.click();
     fixture.detectChanges();
     const here = Array.from(el.querySelectorAll('.rosterrow.here'));
     expect(here).toHaveLength(1);
-    expect(here[0].textContent).toContain('+972527654321');
+    expect(here[0].textContent).toContain('052-***-4321');
   });
 });

@@ -26,4 +26,13 @@ describe('QuestionVideoPlayer (defence in depth)', () => {
       expect(render(bad).querySelector('iframe'), String(bad)).toBeNull();
     }
   });
+
+  it('brings its own styles, so the player is a large centred 16:9 frame wherever it is used', () => {
+    const el = render('https://vimeo.com/123456789');
+    document.body.append(el);
+    const style = getComputedStyle(el.querySelector('iframe')!);
+    expect(style.aspectRatio).toBe('16 / 9');
+    expect(style.display).toBe('block');
+    el.remove();
+  });
 });

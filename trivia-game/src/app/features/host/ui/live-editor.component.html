@@ -76,7 +76,7 @@
     <ul>
       @for (p of g.participants; track p.phone) {
         <li data-person-row>
-          <span><b>{{ p.name }}</b> <span class="muted" dir="ltr">{{ display(p.phone) }}</span></span>
+          <span><b>{{ p.name }}</b> <span class="muted" dir="ltr">{{ mask()(p.phone) }}</span></span>
           @if (confirmingPhone() === p.phone) {
             <span class="actions" role="alert">
               @if (scoreOf(p.phone) > 0) {

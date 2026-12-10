@@ -20,6 +20,9 @@ import { PublicState } from './model';
  *                                   when it could not be normalized
  *   - `answer-rejected` { phone, reason }  reply to a phone keypress that was not counted (phone normalized)
  *
+ * A phone `answer` may carry a `ref`, echoed in its `answer-rejected`: several devices can press for
+ * one number, and each must tell a refusal of its own press from a refusal of another's.
+ *
  * Implementations only move messages; they hold no game rules.
  * A channel never echoes a message back to its own sender.
  */
@@ -27,7 +30,7 @@ export type ParticipantEvent =
   | { type: 'join'; roomCode: string; name: string; phone?: undefined }
   | { type: 'join'; roomCode: string; phone: string; name?: undefined }
   | { type: 'answer'; name: string; option: number; phone?: undefined }
-  | { type: 'answer'; phone: string; option: number; name?: undefined }
+  | { type: 'answer'; phone: string; option: number; ref?: string; name?: undefined }
   /** A tool (the simulation console, ticket 16) asks the host to re-send its public state; it never changes the game. */
   | { type: 'sync'; roomCode: string };
 
@@ -44,7 +47,7 @@ export type HostMessage =
   | { type: 'state'; state: PublicState }
   | { type: 'joined'; phone: string; name: string; playerId?: string }
   | { type: 'rejected'; phone: string; reason: JoinRejection }
-  | { type: 'answer-rejected'; phone: string; reason: AnswerRejection };
+  | { type: 'answer-rejected'; phone: string; reason: AnswerRejection; ref?: string };
 
 export type ChannelMessage = ParticipantEvent | HostMessage;
 

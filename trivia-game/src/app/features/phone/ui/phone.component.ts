@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ANSWER_CHANNEL } from '../../../core/tokens';
-import { JoinRejection } from '../../../core/domain/answer-channel';
+import { AnswerRejection, JoinRejection } from '../../../core/domain/answer-channel';
 import { PublicState } from '../../../core/domain/model';
 import { normalizePhone } from '../../../core/domain/phone-number';
 import { playerIdForName } from '../../../core/domain/player-identity';
@@ -11,6 +11,14 @@ import { Countdown } from '../../../shared/ui/countdown/countdown.component';
 const REJECTION_MESSAGES: Record<JoinRejection, string> = {
   'unknown-phone': 'המספר לא נמצא ברשימת המשתתפים. בדקו את המספר או פנו למארגן.',
   'invalid-phone': 'מספר הטלפון אינו תקין. הזינו מספר כמו 050-1234567.',
+};
+
+/** Hebrew text for each reason the host does not count a tapped answer. */
+const ANSWER_REJECTION_MESSAGES: Record<AnswerRejection, string> = {
+  'already-answered': 'כבר נקלטה תשובה מהמספר שלך לשאלה הזו. רק התשובה הראשונה נספרת.',
+  'not-open': 'התשובה לא נקלטה: השאלה כבר סגורה.',
+  'not-on-line': 'התשובה לא נקלטה: המספר לא מחובר למשחק. פנו למארגן.',
+  'invalid-option': 'התשובה לא נקלטה. פנו למארגן.',
 };
 
 @Component({
@@ -23,8 +31,12 @@ export class Phone implements OnDestroy {
   private readonly channel = inject(ANSWER_CHANNEL);
   private readonly unsubscribe = this.channel.subscribe((m) => {
     if (m.type === 'state') {
-      // A new question unlocks the answer buttons.
-      if (m.state.questionIndex !== this.state()?.questionIndex) this.chosen.set(undefined);
+      // A new question unlocks the answer buttons; so does a lobby (the host started over).
+      if (m.state.phase === 'lobby' || m.state.questionIndex !== this.state()?.questionIndex) {
+        this.chosen.set(undefined);
+        this.answerError.set('');
+        this.sentRef = undefined;
+      }
       this.state.set(m.state);
       // Remember who we are: the host may rename us, and the typed name would then find nothing.
       this.browserId ??= this.caller() ? undefined : this.myRow(m.state)?.id;
@@ -37,6 +49,10 @@ export class Phone implements OnDestroy {
     } else if (m.type === 'rejected' && m.phone === this.typedPhoneKey()) {
       this.pending.set(false);
       this.error.set(REJECTION_MESSAGES[m.reason]);
+    } else if (m.type === 'answer-rejected' && this.sentRef && m.ref === this.sentRef) {
+      // The tap did not count, so it must not stay marked as ours.
+      this.chosen.set(undefined);
+      this.answerError.set(ANSWER_REJECTION_MESSAGES[m.reason]);
     }
   });
 
@@ -50,8 +66,13 @@ export class Phone implements OnDestroy {
   protected readonly error = signal('');
   protected readonly joinedAs = signal<string | undefined>(undefined);
   protected readonly chosen = signal<number | undefined>(undefined);
+  /** Why the host did not count our tap on this question; the options stay locked. */
+  protected readonly answerError = signal('');
   /** Set when joined by phone: we are then identified by it, since names may repeat. */
   private readonly caller = signal<{ phone: string; playerId: string } | undefined>(undefined);
+
+  /** Marks our latest tap, so a refusal of another device's press on our number is not taken as ours. */
+  private sentRef?: string;
 
   /** Our player id when joined by typed name, once the host's board first showed it. */
   private browserId?: string;
@@ -85,12 +106,13 @@ export class Phone implements OnDestroy {
 
   protected answer(option: number): void {
     const typed = this.joinedAs();
-    if (!typed || this.chosen() !== undefined) return;
+    if (!typed || this.chosen() !== undefined || this.answerError()) return;
     this.chosen.set(option);
     const phone = this.caller()?.phone;
+    this.sentRef = phone ? Math.random().toString(36).slice(2) : undefined;
     this.channel.send(
       phone
-        ? { type: 'answer', phone, option }
+        ? { type: 'answer', phone, option, ref: this.sentRef }
         : { type: 'answer', name: this.answeringName(typed), option },
     );
   }

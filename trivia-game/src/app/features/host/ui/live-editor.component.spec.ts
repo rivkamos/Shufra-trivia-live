@@ -119,6 +119,16 @@ describe('Host screen: live editing', () => {
     expect((await h.gateway.listGames())[0].participants).toEqual([]);
   });
 
+  it('masks phone numbers in the list, but the edit form holds the full number', async () => {
+    const h = await open();
+    await h.click('[data-live-edit]');
+    const row = () => h.el.querySelector('[data-person-row]')!.textContent;
+    expect(row()).toContain('050-***-1111');
+    expect(row()).not.toContain('1111111');
+    await h.click('[data-edit-person]');
+    expect(h.el.querySelector<HTMLInputElement>('[name=pphone]')!.value).toBe('0501111111');
+  });
+
   it('adds no second glowing button, and the panel sits beside the game screen', async () => {
     const h = await open();
     await h.click('[data-live-edit]');
