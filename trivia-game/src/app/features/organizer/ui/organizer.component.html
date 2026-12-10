@@ -1,0 +1,42 @@
+<header class="nav">
+  <div class="logo">TRIVI<b>X</b>LIVE</div>
+  <span class="pill" dir="ltr">{{ email() }}</span>
+</header>
+<main class="wrap">
+  <h1 class="boardtitle center">אזור <span class="lime">המארגן</span></h1>
+
+  <section class="grid2">
+    <form class="card joinform" (submit)="$event.preventDefault(); create()">
+      <h2>משחק חדש</h2>
+      <label>שם המשחק
+        <input name="title" required [value]="title()" (input)="title.set(valueOf($event))" />
+      </label>
+      <label>מספר טלפון להתקשרות
+        <input name="gameNumber" type="tel" dir="ltr" required placeholder="03-555-0199"
+               [value]="gameNumber()" (input)="gameNumber.set(valueOf($event))" />
+      </label>
+      <p class="formerror" role="alert">{{ error() }}</p>
+      <button class="glowbtn wide" type="submit" [disabled]="busy()">יצירת משחק</button>
+    </form>
+
+    <div class="card">
+      <h2>המשחקים שלי <span class="lime">{{ games().length }}</span></h2>
+      <ul class="gamelist">
+        @for (g of games(); track g.id) {
+          <li>
+            <a [routerLink]="['/organizer/games', g.id]"><b>{{ g.title }}</b></a>
+            <span class="muted"> · <span dir="ltr">{{ g.gameNumber }}</span> · {{ g.questions.length }} שאלות</span>
+          </li>
+        } @empty {
+          <li class="muted">עוד אין משחקים. צרו את הראשון.</li>
+        }
+      </ul>
+    </div>
+  </section>
+
+  <p class="center"><a class="linkbtn" routerLink="/organizer/lists">רשימות משתתפים</a></p>
+
+  <div class="center" style="margin-top: 30px">
+    <button class="linkbtn" type="button" (click)="logout()">יציאה</button>
+  </div>
+</main>

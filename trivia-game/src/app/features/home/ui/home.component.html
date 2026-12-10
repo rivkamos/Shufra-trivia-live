@@ -1,0 +1,34 @@
+<header class="nav">
+  <div class="logo">TRIVI<b>X</b>LIVE</div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <div class="muted">משחק טריוויה חי, עד</div>
+    <div class="big lime" dir="ltr">250</div>
+    <div class="muted herosub">משתתפים באולם אחד, עונים מהטלפון</div>
+
+    @if (signedInAs(); as who) {
+      <p class="muted">מחוברים בתור <span dir="ltr">{{ who }}</span></p>
+      <button class="glowbtn" type="button" (click)="enter()">לאזור המארגן</button>
+    } @else {
+      <h1 class="formtitle">{{ mode() === 'login' ? 'התחברות מארגן' : 'הרשמת מארגן' }}</h1>
+      <form class="joinform authform" (ngSubmit)="submit()">
+        <label>אימייל
+          <input name="email" type="email" dir="ltr" autocomplete="email" required
+                 [ngModel]="email()" (ngModelChange)="email.set($event)" />
+        </label>
+        <label>סיסמה
+          <input name="password" type="password" dir="ltr" required
+                 [attr.autocomplete]="mode() === 'login' ? 'current-password' : 'new-password'"
+                 [ngModel]="password()" (ngModelChange)="password.set($event)" />
+        </label>
+        <p class="autherror" role="alert">{{ error() }}</p>
+        <button class="glowbtn" type="submit" [disabled]="busy()">{{ mode() === 'login' ? 'כניסה' : 'הרשמה' }}</button>
+      </form>
+      <button class="linkbtn" type="button" (click)="switchMode()">
+        {{ mode() === 'login' ? 'אין לך חשבון? הרשמה' : 'כבר רשומים? התחברות' }}
+      </button>
+    }
+  </section>
+</main>

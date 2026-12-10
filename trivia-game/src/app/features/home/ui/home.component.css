@@ -1,0 +1,10 @@
+.herosub { margin: 10px 0 30px; }
+.formtitle { font-size: 28px; margin-bottom: 18px; }
+.authform { max-width: 360px; margin: 0 auto 24px; text-align: start; justify-items: stretch; }
+.authform .glowbtn { justify-self: center; margin-top: 8px; }
+.glowbtn:disabled { opacity: 0.6; cursor: progress; }
+.autherror { min-height: 1.5em; color: #ff8a8a; font-weight: 700; text-align: center; }
+.linkbtn { background: none; border: 0; color: var(--lime); text-decoration: underline; font-size: 16px; padding: 8px; }
+@media (prefers-contrast: more) {
+  .autherror { color: #ffd0d0; }
+}

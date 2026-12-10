@@ -1,0 +1,143 @@
+<header class="nav">
+  <div class="logo">TRIVI<b>X</b>LIVE</div>
+  @if (game(); as g) {
+    <span class="pill">{{ g.title }}</span>
+  }
+</header>
+
+<main class="wrap">
+  @if (missing()) {
+    <p class="center muted">המשחק לא נמצא.</p>
+    <p class="center"><a class="linkbtn" routerLink="/organizer">חזרה לאזור המארגן</a></p>
+  } @else if (game(); as g) {
+    <h1 class="boardtitle">בניית <span class="lime">שאלות</span></h1>
+    <p class="muted">מתקשרים למספר <span dir="ltr">{{ g.gameNumber }}</span></p>
+
+    <section class="grid2">
+      <form class="card joinform" (submit)="$event.preventDefault(); submit()">
+        <h2>{{ editingIndex() === undefined ? 'שאלה חדשה' : 'עריכת שאלה ' + (editingIndex()! + 1) }}</h2>
+        <label>נוסח השאלה
+          <input name="text" required [value]="text()" (input)="text.set(valueOf($event))" />
+        </label>
+        <fieldset class="answerset">
+          <legend class="muted">תשובות (2 עד 4), מסמנים את הנכונה</legend>
+          @for (i of slots; track i) {
+            <div class="answerrow">
+              <input type="checkbox" [name]="'correct' + i" [attr.aria-label]="'תשובה ' + (i + 1) + ' נכונה'"
+                     [checked]="answers()[i].correct" (change)="setAnswer(i, { correct: checkedOf($event) })" />
+              <input [name]="'answer' + i" [attr.aria-label]="'תשובה ' + (i + 1)" [placeholder]="'תשובה ' + (i + 1)"
+                     [value]="answers()[i].text" (input)="setAnswer(i, { text: valueOf($event) })" />
+            </div>
+          }
+        </fieldset>
+        <label>טיימר (שניות)
+          <input name="seconds" type="number" dir="ltr" [min]="minSeconds" [max]="maxSeconds"
+                 [value]="seconds()" (input)="seconds.set(+valueOf($event))" />
+        </label>
+        <div class="imagefield">
+          <label class="smallbtn filebtn">
+            {{ imageUrl() ? 'החלפת תמונה' : 'הוספת תמונה' }}
+            <input class="visually-hidden" type="file" name="image" accept="image/png,image/jpeg,image/webp,image/gif"
+                   (change)="pickImage($event)" />
+          </label>
+          <span class="muted">PNG, JPEG, WebP או GIF, עד {{ maxImageMb }} מ״ב</span>
+          @if (imageUrl(); as src) {
+            <img class="imagepreview" data-image-preview [src]="src" alt="תצוגה מקדימה של תמונת השאלה" />
+            <button class="smallbtn danger" type="button" data-remove-image (click)="removeImage()">הסרת תמונה</button>
+          }
+        </div>
+        <div class="videofield">
+          <label>קישור לסרטון (YouTube או Vimeo, לא חובה)
+            <input name="video" type="text" dir="ltr" inputmode="url" autocomplete="off" placeholder="https://www.youtube.com/watch?v=…"
+                   [value]="videoUrl()" (input)="videoUrl.set(valueOf($event))" />
+          </label>
+          @if (videoUrl()) {
+            <button class="smallbtn danger" type="button" data-remove-video (click)="videoUrl.set('')">הסרת סרטון</button>
+          }
+        </div>
+        <p class="formerror" role="alert">{{ error() }}</p>
+        <button class="glowbtn wide" type="submit" [disabled]="busy()">{{ editingIndex() === undefined ? 'הוספת שאלה' : 'שמירת שינויים' }}</button>
+        @if (editingIndex() !== undefined) {
+          <button class="smallbtn" type="button" (click)="cancelEdit()">ביטול עריכה</button>
+        }
+      </form>
+
+      <div class="card">
+        <h2>השאלות במשחק <span class="lime">{{ g.questions.length }}</span></h2>
+        <ol class="questionlist">
+          @for (q of g.questions; track $index) {
+            <li [class.editing]="editingIndex() === $index">
+              <div>
+                <b>{{ q.text }}</b>
+                <span class="muted"> · {{ q.options.length }} תשובות · {{ q.seconds }} שנ׳@if (q.imageUrl) { · עם תמונה}@if (q.videoUrl) { · עם סרטון}</span>
+              </div>
+              @if (confirmingDelete() === $index) {
+                <div class="rowactions" role="alert">
+                  <span>למחוק את השאלה?</span>
+                  <button class="smallbtn danger" type="button" data-confirm-delete (click)="confirmDelete()">כן, למחוק</button>
+                  <button class="smallbtn" type="button" data-cancel-delete (click)="cancelDelete()">ביטול</button>
+                </div>
+              } @else {
+                <div class="rowactions">
+                  <button class="smallbtn" type="button" [attr.data-up]="$index" [disabled]="$first"
+                          [attr.aria-label]="'הזזת שאלה ' + ($index + 1) + ' למעלה'" (click)="move($index, 'up')">▲</button>
+                  <button class="smallbtn" type="button" [attr.data-down]="$index" [disabled]="$last"
+                          [attr.aria-label]="'הזזת שאלה ' + ($index + 1) + ' למטה'" (click)="move($index, 'down')">▼</button>
+                  <button class="smallbtn" type="button" [attr.data-edit]="$index" (click)="startEdit($index)">עריכה</button>
+                  <button class="smallbtn" type="button" [attr.data-delete]="$index" (click)="askDelete($index)">מחיקה</button>
+                </div>
+              }
+            </li>
+          } @empty {
+            <li class="muted">עוד לא נוספו שאלות.</li>
+          }
+        </ol>
+        @if (g.questions.length > 0) {
+          <div class="center">
+            <a class="pillbtn" [routerLink]="['/organizer/games', g.id, 'host']">הפעלת המשחק</a>
+          </div>
+        }
+        <p><a class="linkbtn" routerLink="/organizer">חזרה לאזור המארגן</a></p>
+      </div>
+    </section>
+
+    <section class="card rostercard" aria-labelledby="roster-title">
+      <h2 id="roster-title">משתתפי המשחק <span class="lime">{{ g.participants.length }}</span></h2>
+      <p class="muted">הטלפון של כל משתתף מזהה אותו בהצטרפות. קוד החדר להצטרפות מהדפדפן: <b dir="ltr">{{ g.roomCode }}</b></p>
+      <div class="grid2">
+        <div>
+          <h3>רשימות שמורות</h3>
+          @for (l of lists(); track l.id) {
+            <div class="rowactions">
+              <span>{{ l.name }} <span class="muted">({{ l.participants.length }})</span></span>
+              <button class="smallbtn" type="button" data-attach-list [attr.data-list]="l.id"
+                      [attr.aria-label]="'שיוך הרשימה ' + l.name + ' למשחק'" (click)="attachList(l.id)">שיוך למשחק</button>
+            </div>
+          } @empty {
+            <p class="muted">אין רשימות שמורות. אפשר ליצור רשימה באזור הרשימות, או להוסיף משתתפים כאן.</p>
+          }
+          <form class="joinform" data-roster-form (submit)="$event.preventDefault(); addPerson()">
+            <h3>הוספה ישירה</h3>
+            <label>שם
+              <input name="pname" autocomplete="off" [value]="personName()" (input)="personName.set(valueOf($event))" />
+            </label>
+            <label>טלפון
+              <input name="pphone" type="tel" dir="ltr" autocomplete="off" [value]="personPhone()" (input)="personPhone.set(valueOf($event))" />
+            </label>
+            <p class="formerror" role="alert" data-roster-error>{{ rosterError() }}</p>
+            <button class="smallbtn" type="submit">הוספה למשחק</button>
+          </form>
+        </div>
+        <ul class="rosterlist">
+          @for (p of g.participants; track p.phone) {
+            <li><b>{{ p.name }}</b> <span class="muted" dir="ltr">{{ p.phone }}</span></li>
+          } @empty {
+            <li class="muted">עוד לא נוספו משתתפים.</li>
+          }
+        </ul>
+      </div>
+    </section>
+  } @else {
+    <p class="center muted">טוען…</p>
+  }
+</main>

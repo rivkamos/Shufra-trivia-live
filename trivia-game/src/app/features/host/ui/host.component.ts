@@ -1,0 +1,76 @@
+import { ChangeDetectionStrategy, Component, OnDestroy, inject, signal } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ANSWER_CHANNEL } from '../../../core/tokens';
+import { DataGateway } from '../../../core/data/data-gateway';
+import { GameCore } from '../../../core/domain/game-core';
+import { PublicState } from '../../../core/domain/model';
+import { Countdown } from '../../../shared/ui/countdown/countdown.component';
+import { Leaderboard } from '../../../shared/ui/leaderboard/leaderboard.component';
+import { QuestionVideoPlayer } from '../../../shared/ui/question-video-player/question-video-player.component';
+
+@Component({
+  selector: 'app-host',
+  imports: [Leaderboard, Countdown, RouterLink, QuestionVideoPlayer],
+  templateUrl: './host.component.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class Host implements OnDestroy {
+  private core?: GameCore;
+  protected readonly state = signal<PublicState | undefined>(undefined);
+  /** True when the organizer's game has no questions (or is not theirs), so there is nothing to run. */
+  protected readonly unavailable = signal(false);
+  protected readonly phoneUrl = location.origin + '/phone';
+
+  constructor() {
+    const channel = inject(ANSWER_CHANNEL);
+    const gateway = inject(DataGateway);
+    // With an id: the organizer's own game. Without: the public demo game.
+    const gameId = inject(ActivatedRoute).snapshot.paramMap.get('id');
+    (gameId ? gateway.getPlayableGame(gameId) : gateway.getGame()).then((game) => {
+      if (!game) {
+        this.unavailable.set(true);
+        return;
+      }
+      this.core = new GameCore(game, channel);
+      this.core.onChange((s) => this.state.set(s));
+      this.state.set(this.core.state());
+    });
+  }
+
+  /** Roster names not on the line yet: the one-click assignment targets for an unknown caller. */
+  protected unmatched(s: PublicState): string[] {
+    return s.roster.filter((p) => !p.joined).map((p) => p.name);
+  }
+
+  protected assign(phone: string, name: string): void {
+    this.core?.assignUnknownCaller(phone, name);
+  }
+
+  protected ignore(phone: string): void {
+    this.core?.ignoreUnknownCaller(phone);
+  }
+
+  protected start(): void {
+    this.core?.start();
+  }
+
+  protected close(): void {
+    this.core?.close();
+  }
+
+  protected showBoard(): void {
+    this.core?.showBoard();
+  }
+
+  protected finish(): void {
+    this.core?.finish();
+  }
+
+  protected next(): void {
+    this.core?.nextQuestion();
+  }
+
+  ngOnDestroy(): void {
+    this.core?.dispose();
+  }
+}

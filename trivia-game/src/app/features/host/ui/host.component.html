@@ -1,0 +1,141 @@
+@if (state(); as s) {
+  <header class="nav">
+    <div class="logo">TRIVI<b>X</b>LIVE</div>
+    <span class="pill">{{ s.title }}</span>
+    <span class="pill roompill">קוד חדר <b dir="ltr">{{ s.roomCode }}</b></span>
+    <a class="pill consolelink" routerLink="/console" [queryParams]="{ room: s.roomCode }" target="_blank">קונסולת סימולציה</a>
+  </header>
+
+  <main class="wrap">
+    @switch (s.phase) {
+      @case ('lobby') {
+        <section class="hero">
+          <div class="muted">מתקשרים למספר</div>
+          <div class="big lime" dir="ltr">{{ s.gameNumber }}</div>
+          <p class="muted">או מצטרפים מהדפדפן: <span dir="ltr">{{ phoneUrl }}</span> · קוד חדר</p>
+          <div class="big room" dir="ltr">{{ s.roomCode }}</div>
+          <button class="glowbtn" (click)="start()">התחל</button>
+        </section>
+        <section class="grid2">
+          <div class="card">
+            <h2>מצטרפים עכשיו <span class="lime">{{ s.joined.length }}</span></h2>
+            @for (name of s.joined; track name) {
+              <span class="chip">{{ name }}</span>
+            } @empty {
+              <p class="muted">ממתינים למצטרפים…</p>
+            }
+          </div>
+          <div class="card">
+            <h2>רשימת המשתתפים</h2>
+            @for (p of s.roster; track p.phone) {
+              <div class="rosterrow" [class.here]="p.joined">
+                <span>{{ p.joined ? '✓' : '○' }}</span>
+                <b>{{ p.name }}</b>
+                <span class="muted" dir="ltr">{{ p.phone }}</span>
+              </div>
+            }
+          </div>
+        </section>
+      }
+      @case ('question') {
+        <div class="qhead">
+          <h1 class="qtext">{{ s.question?.text }}</h1>
+          <div class="timerbox">
+            <div class="muted">שניות</div>
+            <app-countdown [endsAt]="s.endsAt" />
+          </div>
+        </div>
+        @if (s.question?.imageUrl; as img) {
+          <img class="qimage" data-question-image [src]="img" alt="" />
+        }
+        <app-question-video-player [video]="s.question?.videoUrl" />
+        <div class="grid4">
+          @for (opt of s.question?.options; track $index) {
+            <div class="ans"><i>{{ $index + 1 }}</i>{{ opt }}</div>
+          }
+        </div>
+        <div class="callrow">
+          <div>
+            <div class="muted">התקשרו ולחצו 1 עד 4</div>
+            <div class="big lime small" dir="ltr">{{ s.gameNumber }}</div>
+          </div>
+          <div>
+            <div class="muted">ענו עד כה</div>
+            <div class="big lime small" aria-live="polite">{{ s.answeredCount }}<span class="muted">/{{ s.joined.length }}</span></div>
+          </div>
+        </div>
+        <div class="center"><button class="pillbtn" (click)="close()">סגור שאלה עכשיו</button></div>
+      }
+      @case ('closed') {
+        <h1 class="qtext">{{ s.question?.text }}</h1>
+        @if (s.question?.imageUrl; as img) {
+          <img class="qimage" data-question-image [src]="img" alt="" />
+        }
+        <div class="grid4">
+          @for (opt of s.question?.options; track $index) {
+            <div class="ans" [class.ok]="$index === s.correctIndex"><i>{{ $index + 1 }}</i>{{ opt }}</div>
+          }
+        </div>
+        <div class="callrow">
+          <div>
+            <div class="muted">הזמן נגמר. התשובה הנכונה</div>
+            <div class="big lime small">{{ s.correctIndex! + 1 }}</div>
+          </div>
+          <div>
+            <div class="muted">ענו</div>
+            <div class="big lime small">{{ s.answeredCount }}<span class="muted">/{{ s.joined.length }}</span></div>
+          </div>
+        </div>
+        <div class="center"><button class="pillbtn" (click)="showBoard()">הצג לוח מובילים</button></div>
+      }
+      @case ('board') {
+        <h1 class="center boardtitle">מי <span class="lime">מוביל?</span></h1>
+        <div class="grid4 answers-small">
+          @for (opt of s.question?.options; track $index) {
+            <div class="ans" [class.ok]="$index === s.correctIndex"><i>{{ $index + 1 }}</i>{{ opt }}</div>
+          }
+        </div>
+        <div class="boardlist"><app-leaderboard [rows]="s.leaderboard" /></div>
+        @if (s.hasNext) {
+          <div class="center"><button class="pillbtn" (click)="next()">לשאלה הבאה</button></div>
+        } @else {
+          <div class="center"><button class="glowbtn" (click)="finish()">סיום</button></div>
+        }
+      }
+      @case ('finished') {
+        <h1 class="center boardtitle">הזוכים <span class="lime">🏆</span></h1>
+        <div class="boardlist winners"><app-leaderboard [rows]="s.winners" /></div>
+        @if (s.winners.length === 0) {
+          <p class="center muted">המשחק נגמר. אף אחד לא צבר נקודות</p>
+        }
+      }
+    }
+    @if (s.unknownCallers.length > 0) {
+      <section class="card unknowns" aria-live="polite">
+        <h2>מתקשרים לא מוכרים <span class="lime">{{ s.unknownCallers.length }}</span></h2>
+        @for (phone of s.unknownCallers; track phone) {
+          <div class="unknownrow">
+            <span class="chip unknownchip">לא מוכר</span>
+            <b dir="ltr">{{ phone }}</b>
+            <span class="assignopts">
+              @for (name of unmatched(s); track name) {
+                <button type="button" class="smallbtn" (click)="assign(phone, name)">שייך ל{{ name }}</button>
+              }
+              <input #typed class="nameinput" type="text" placeholder="או הקלידו שם" aria-label="שם לשיוך" />
+              <button type="button" class="smallbtn" (click)="assign(phone, typed.value)">שייך</button>
+              <button type="button" class="smallbtn ignorebtn" (click)="ignore(phone)">התעלם</button>
+            </span>
+          </div>
+        }
+      </section>
+    }
+  </main>
+} @else if (unavailable()) {
+  <main class="wrap center">
+    <h1 class="boardtitle">אין עדיין <span class="lime">שאלות במשחק</span></h1>
+    <p class="muted">הוסיפו שאלה אחת לפחות כדי להפעיל את המשחק.</p>
+    <a class="pillbtn" routerLink="/organizer">חזרה לאזור המארגן</a>
+  </main>
+} @else {
+  <p class="center muted">טוען…</p>
+}

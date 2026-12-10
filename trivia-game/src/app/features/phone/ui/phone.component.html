@@ -1,0 +1,95 @@
+<div class="phone">
+  @if (!joinedAs() && pending()) {
+    <p class="center muted" aria-live="polite">מחפשים אותך ברשימה… בדקו שהקוד נכון והמארח פתח את המשחק</p>
+    <button class="pillbtn" (click)="pending.set(false)">חזרה</button>
+  } @else if (!joinedAs()) {
+    <h2 class="center">הצטרפות למשחק</h2>
+    <form class="joinform" (ngSubmit)="join()">
+      <label>קוד חדר
+        <input name="room" inputmode="numeric" autocomplete="off" dir="ltr" [ngModel]="roomCode()" (ngModelChange)="roomCode.set($event)" />
+      </label>
+      @if (mode() === 'phone') {
+        <label>מספר הטלפון שלך
+          <input name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" [ngModel]="phone()" (ngModelChange)="phone.set($event)" />
+        </label>
+      } @else {
+        <label>השם שלך
+          <input name="name" autocomplete="off" [ngModel]="name()" (ngModelChange)="name.set($event)" />
+        </label>
+      }
+      <p class="formerror" role="alert">{{ error() }}</p>
+      <button class="glowbtn wide" type="submit">הצטרף</button>
+    </form>
+    @if (mode() === 'phone') {
+      <button class="linkbtn" type="button" data-mode-name (click)="setMode('name')">אין לי מספר ברשימה? הצטרפות לפי שם</button>
+    } @else {
+      <button class="linkbtn" type="button" data-mode-phone (click)="setMode('phone')">הצטרפות לפי מספר טלפון</button>
+    }
+  } @else if (!confirmed(state())) {
+    <p class="center muted">מתחבר… בדקי שהקוד נכון והמארח פתח את המשחק</p>
+    <button class="pillbtn" (click)="joinedAs.set(undefined)">חזרה</button>
+  } @else {
+    @let s = state()!;
+    <div class="center muted">שלום {{ joinedAs() }} 👋</div>
+    @switch (s.phase) {
+      @case ('lobby') {
+        <h2 class="center">מחכים שהמשחק יתחיל…</h2>
+        <div class="big lime center">{{ s.joined.length }}</div>
+        <p class="center muted">מצטרפים</p>
+      }
+      @case ('closed') {
+        <h2 class="center qphone">{{ s.question?.text }}</h2>
+        @if (s.question?.imageUrl; as img) {
+          <img class="qimage" data-question-image [src]="img" alt="" />
+        }
+        <div class="optlist">
+          @for (opt of s.question?.options; track $index) {
+            <div class="ans" [class.ok]="$index === s.correctIndex" [class.picked]="chosen() === $index + 1"><i>{{ $index + 1 }}</i>{{ opt }}</div>
+          }
+        </div>
+        <p class="center">התשובה הנכונה: <b class="lime">{{ s.correctIndex! + 1 }}</b></p>
+      }
+      @case ('question') {
+        <div class="center"><app-countdown [endsAt]="s.endsAt" /></div>
+        <h2 class="center qphone">{{ s.question?.text }}</h2>
+        @if (s.question?.imageUrl; as img) {
+          <img class="qimage" data-question-image [src]="img" alt="" />
+        }
+        <div class="optlist">
+          @for (opt of s.question?.options; track $index) {
+            <button class="ans" [class.picked]="chosen() === $index + 1" [disabled]="chosen() !== undefined" (click)="answer($index + 1)">
+              <i>{{ $index + 1 }}</i>{{ opt }}
+            </button>
+          }
+        </div>
+        @if (chosen() !== undefined) {
+          <p class="center lime">התשובה נקלטה ✓</p>
+        }
+      }
+      @case ('board') {
+        @let me = myRow(s);
+        <h2 class="center qphone">{{ s.question?.text }}</h2>
+        <p class="center">התשובה הנכונה: <b class="lime">{{ s.correctIndex! + 1 }}. {{ s.question?.options?.[s.correctIndex!] }}</b></p>
+        @if (me) {
+          <div class="center muted">הדירוג שלך</div>
+          <div class="big lime center" aria-live="polite">מקום {{ me.rank }}</div>
+          <div class="center muted">ניקוד מצטבר</div>
+          <div class="big center score">{{ me.score }}</div>
+        }
+      }
+      @case ('finished') {
+        @let me = myRow(s);
+        <h2 class="center qphone">המשחק נגמר</h2>
+        @if (me) {
+          <div class="center muted">המקום הסופי שלך</div>
+          <div class="big lime center final" aria-live="polite">מקום {{ me.rank }}</div>
+          <div class="center muted">ניקוד סופי</div>
+          <div class="big center score">{{ me.score }}</div>
+          @if (me.rank <= 3 && me.score > 0) {
+            <p class="center lime">🏆 את/ה בין הזוכים!</p>
+          }
+        }
+      }
+    }
+  }
+</div>

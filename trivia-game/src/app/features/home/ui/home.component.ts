@@ -1,0 +1,70 @@
+import { ChangeDetectionStrategy, Component, PendingTasks, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
+import { DataGateway } from '../../../core/data/data-gateway';
+import { MIN_PASSWORD_LENGTH } from '../../../core/domain/auth-rules';
+import { AuthError, AuthResult } from '../../../core/domain/model';
+
+/** Hebrew text for each failure the gateway can report. */
+export const AUTH_MESSAGES: Record<AuthError, string> = {
+  'invalid-credentials': 'האימייל או הסיסמה שגויים. נסו שוב.',
+  'duplicate-email': 'כבר קיים חשבון עם האימייל הזה. נסו להתחבר.',
+  'invalid-input': `יש להזין אימייל תקין וסיסמה של ${MIN_PASSWORD_LENGTH} תווים לפחות.`,
+};
+
+@Component({
+  selector: 'app-home',
+  imports: [FormsModule],
+  templateUrl: './home.component.html',
+  styleUrl: './home.component.css',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class Home {
+  private readonly gateway = inject(DataGateway);
+  private readonly router = inject(Router);
+  private readonly pendingTasks = inject(PendingTasks);
+
+  protected readonly mode = signal<'login' | 'signup'>('login');
+  protected readonly email = signal('');
+  protected readonly password = signal('');
+  protected readonly error = signal<string | undefined>(undefined);
+  protected readonly busy = signal(false);
+  protected readonly signedInAs = signal<string | undefined>(undefined);
+
+  constructor() {
+    this.gateway.currentOrganizer().then((o) => this.signedInAs.set(o?.email));
+  }
+
+  protected switchMode(): void {
+    this.mode.update((m) => (m === 'login' ? 'signup' : 'login'));
+    this.error.set(undefined);
+  }
+
+  protected async submit(): Promise<void> {
+    this.busy.set(true);
+    this.error.set(undefined);
+    const [email, password] = [this.email(), this.password()];
+    const login = this.mode() === 'login';
+    // Zoneless Angular only knows about work it is told about. Without this task, whenStable()
+    // (tests, SSR) resolves while the gateway call (async hashing) is still in flight.
+    const done = this.pendingTasks.add();
+    try {
+      const result: AuthResult = await (login
+        ? this.gateway.login(email, password)
+        : this.gateway.signUp(email, password));
+      this.busy.set(false);
+      if (result.ok) {
+        this.password.set('');
+        await this.router.navigateByUrl('/organizer');
+      } else {
+        this.error.set(AUTH_MESSAGES[result.error]);
+      }
+    } finally {
+      done();
+    }
+  }
+
+  protected enter(): void {
+    this.router.navigateByUrl('/organizer');
+  }
+}

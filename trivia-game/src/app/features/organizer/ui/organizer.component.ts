@@ -1,0 +1,62 @@
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { DataGateway } from '../../../core/data/data-gateway';
+import { GameError, OrganizerGame } from '../../../core/domain/model';
+
+/** Hebrew text for each reason the gateway can refuse a new game. */
+export const GAME_MESSAGES: Record<GameError, string> = {
+  'not-signed-in': 'ההתחברות פגה. התחברו מחדש.',
+  'title-required': 'יש להזין שם למשחק.',
+  'invalid-phone': 'יש להזין מספר טלפון תקין להתקשרות, לדוגמה 03-555-0199.',
+  'not-found': 'המשחק לא נמצא.',
+};
+
+/** Protected organizer area: the organizer's games and a form to create one. */
+@Component({
+  selector: 'app-organizer',
+  imports: [RouterLink],
+  templateUrl: './organizer.component.html',
+  styleUrl: './organizer.component.css',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class Organizer {
+  private readonly gateway = inject(DataGateway);
+  private readonly router = inject(Router);
+  protected readonly email = signal('');
+  protected readonly games = signal<OrganizerGame[]>([]);
+  protected readonly title = signal('');
+  protected readonly gameNumber = signal('');
+  protected readonly error = signal('');
+  protected readonly busy = signal(false);
+
+  constructor() {
+    this.gateway.currentOrganizer().then((o) => this.email.set(o?.email ?? ''));
+    this.gateway.listGames().then((games) => this.games.set(games));
+  }
+
+  protected valueOf(event: Event): string {
+    return (event.target as HTMLInputElement).value;
+  }
+
+  protected async create(): Promise<void> {
+    this.busy.set(true);
+    this.error.set('');
+    const result = await this.gateway.createGame({
+      title: this.title(),
+      gameNumber: this.gameNumber(),
+    });
+    this.busy.set(false);
+    if (result.ok) {
+      this.games.update((list) => [...list, result.game]);
+      this.title.set('');
+      this.gameNumber.set('');
+    } else {
+      this.error.set(GAME_MESSAGES[result.error]);
+    }
+  }
+
+  protected async logout(): Promise<void> {
+    await this.gateway.logout();
+    await this.router.navigateByUrl('/');
+  }
+}

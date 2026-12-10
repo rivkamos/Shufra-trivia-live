@@ -1,0 +1,115 @@
+<header class="nav">
+  <div class="logo">TRIVI<b>X</b>LIVE</div>
+</header>
+
+<main class="wrap">
+  <h1 class="boardtitle center">רשימות <span class="lime">משתתפים</span></h1>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>הרשימות שלי <span class="lime">{{ lists().length }}</span></h2>
+      <ul class="listpicker">
+        @for (l of lists(); track l.id) {
+          <li>
+            <button class="smallbtn" type="button" [class.active]="l.id === selectedId()"
+                    [attr.aria-pressed]="l.id === selectedId()" [attr.data-list]="l.id" (click)="select(l.id)">
+              {{ l.name }} · {{ l.participants.length }}
+            </button>
+          </li>
+        } @empty {
+          <li class="muted">עוד אין רשימות. צרו את הראשונה.</li>
+        }
+      </ul>
+      <form class="joinform listform" (submit)="$event.preventDefault(); createList()">
+        <label>שם רשימה חדשה
+          <input name="listName" required [value]="listName()" (input)="listName.set(valueOf($event))" />
+        </label>
+        <p class="formerror" role="alert">{{ listError() }}</p>
+        <button class="smallbtn" type="submit">יצירת רשימה</button>
+      </form>
+    </div>
+    <div class="card">
+      @if (selected(); as list) {
+        <h2>{{ list.name }}</h2>
+        <form class="joinform personform" (submit)="$event.preventDefault(); submit()">
+          <h3>{{ editingId() === undefined ? 'משתתף חדש' : 'עריכת משתתף' }}</h3>
+          <label>שם
+            <input name="name" required [value]="name()" (input)="name.set(valueOf($event))" />
+          </label>
+          <label>מספר טלפון
+            <input name="phone" type="tel" dir="ltr" required placeholder="050-1234567"
+                   [value]="phone()" (input)="phone.set(valueOf($event))" />
+          </label>
+          <p class="formerror" role="alert">{{ error() }}</p>
+          <button type="submit" [class.glowbtn]="!report()" [class.wide]="!report()" [class.smallbtn]="!!report()" [disabled]="busy()">{{ editingId() === undefined ? 'הוספת משתתף' : 'שמירת שינויים' }}</button>
+          @if (editingId() !== undefined) {
+            <button class="smallbtn" type="button" (click)="cancelEdit()">ביטול עריכה</button>
+          }
+        </form>
+
+        <section class="importbox" aria-labelledby="import-title">
+          <h3 id="import-title">ייבוא מקובץ</h3>
+          <p class="muted">קובץ CSV או Excel (xlsx) עם עמודות שם וטלפון. לפני השמירה תוצג בדיקה.</p>
+          <label class="smallbtn filebtn">בחירת קובץ
+            <input class="visually-hidden" type="file" name="importFile" accept=".csv,.txt,.xlsx" (change)="chooseFile($event)" />
+          </label>
+          <p class="formerror" role="alert">{{ importError() }}</p>
+          <p class="importdone lime" role="status">{{ importDone() }}</p>
+
+          @if (report(); as r) {
+            <div class="report" data-report>
+              <p class="reportsummary" role="status">
+                <span class="lime"><b data-accepted>{{ r.acceptedCount }}</b> נקלטו</span>
+                ·
+                <span [class.rejectedcount]="r.rejectedCount > 0"><b data-rejected>{{ r.rejectedCount }}</b> נדחו</span>
+              </p>
+              @if (r.rejectedCount > 0) {
+                <ul class="rejectedlist">
+                  @for (x of r.rejected; track x.line) {
+                    <li data-rejected-row>
+                      <span class="muted">שורה {{ x.line }}</span>
+                      <b>{{ x.name || '(ללא שם)' }}</b>
+                      <span dir="ltr">{{ x.phone || '(ללא מספר)' }}</span>
+                      <span class="reason">{{ reasons[x.reason] }}</span>
+                    </li>
+                  }
+                </ul>
+              }
+              <button class="glowbtn wide" type="button" data-confirm-import [disabled]="busy() || r.acceptedCount === 0" (click)="confirmImport()">
+                אישור ייבוא ({{ r.acceptedCount }})
+              </button>
+              <button class="smallbtn" type="button" data-cancel-import (click)="cancelImport()">ביטול</button>
+            </div>
+          }
+        </section>
+        <ul class="people">
+          @for (p of list.participants; track p.id) {
+            <li [class.editing]="editingId() === p.id">
+              <div>
+                <b>{{ p.name }}</b>
+                <span class="muted"> · <span dir="ltr">{{ display(p.phone) }}</span></span>
+              </div>
+              @if (confirmingDelete() === p.id) {
+                <div class="rowactions" role="alert">
+                  <span>למחוק את המשתתף?</span>
+                  <button class="smallbtn danger" type="button" data-confirm-delete (click)="confirmDelete()">כן, למחוק</button>
+                  <button class="smallbtn" type="button" data-cancel-delete (click)="cancelDelete()">ביטול</button>
+                </div>
+              } @else {
+                <div class="rowactions">
+                  <button class="smallbtn" type="button" [attr.data-edit]="$index" [attr.aria-label]="'עריכת ' + p.name" (click)="startEdit(p.id)">עריכה</button>
+                  <button class="smallbtn" type="button" [attr.data-delete]="$index" [attr.aria-label]="'מחיקת ' + p.name" (click)="askDelete(p.id)">מחיקה</button>
+                </div>
+              }
+            </li>
+          } @empty {
+            <li class="muted">עוד אין משתתפים ברשימה.</li>
+          }
+        </ul>
+      } @else {
+        <p class="muted">צרו רשימה כדי להוסיף משתתפים.</p>
+      }
+      <p><a class="linkbtn" routerLink="/organizer">חזרה לאזור המארגן</a></p>
+    </div>
+  </section>
+</main>

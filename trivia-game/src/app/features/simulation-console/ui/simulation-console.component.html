@@ -1,0 +1,78 @@
+<header class="nav">
+  <div class="logo">TRIVI<b>X</b>LIVE</div>
+  <span class="pill">קונסולת סימולציה</span>
+  @if (state(); as s) {
+    <span class="pill roompill">קוד חדר <b dir="ltr">{{ s.roomCode }}</b></span>
+  }
+</header>
+
+<main class="wrap">
+  <h1 class="boardtitle">קונסולת <span class="lime">סימולציה</span></h1>
+
+  @if (!connected()) {
+    <form class="card joinform" (submit)="$event.preventDefault(); connect()">
+      <p class="muted">פתחו את מסך המארח בלשונית אחרת, והזינו כאן את קוד החדר שמוצג בו.</p>
+      <label>קוד חדר
+        <input name="room" dir="ltr" inputmode="numeric" required [value]="room()" (input)="room.set(valueOf($event))" />
+      </label>
+      <button class="glowbtn wide" type="submit" data-connect>התחברות למארח</button>
+    </form>
+  } @else {
+    <p class="muted" aria-live="polite">
+      @if (state(); as s) {
+        מחובר למשחק <b>{{ s.title }}</b> · שלב: {{ s.phase }} · ענו {{ s.answeredCount }}/{{ s.joined.length }}
+      } @else {
+        ממתינים למארח עם קוד החדר הזה…
+      }
+      <button class="linkbtn" type="button" (click)="disconnect()">החלפת חדר</button>
+    </p>
+
+    <section class="grid2">
+      <form class="card joinform" (submit)="$event.preventDefault(); addCaller()">
+        <h2>מתקשרים</h2>
+        <label>מספר טלפון
+          <input name="phone" type="tel" dir="ltr" placeholder="050-1234567" [value]="phone()" (input)="phone.set(valueOf($event))" />
+        </label>
+        <div class="simactions">
+          <button class="smallbtn" type="submit" data-add-caller>הוספת מתקשר</button>
+          <button class="smallbtn" type="button" data-add-known (click)="addKnown()">הוספת כל המוכרים</button>
+        </div>
+      </form>
+
+      <div class="card joinform">
+        <h2>שליטה אוטומטית</h2>
+        <label>תוך כמה שניות
+          <input name="seconds" type="number" dir="ltr" min="0" [value]="seconds()" (input)="seconds.set(+valueOf($event))" />
+        </label>
+        <button class="glowbtn wide" type="button" data-random-within (click)="randomWithin()">כולם עונים באקראי</button>
+        <button class="smallbtn" type="button" data-random-known (click)="randomKnown()">כל המוכרים לוחצים ספרה אקראית</button>
+      </div>
+    </section>
+
+    <section class="card simcallers" aria-live="polite">
+      <h2>המתקשרים <span class="lime">{{ callers().length }}</span></h2>
+      @for (c of callers(); track c.phone) {
+        <div class="callerrow">
+          <b dir="ltr">{{ c.phone }}</b>
+          @switch (c.status) {
+            @case ('known') { <span class="chip">{{ c.name }}</span> }
+            @case ('unknown') { <span class="chip unknownchip">לא מוכר</span> }
+            @case ('invalid') { <span class="chip unknownchip">מספר לא תקין</span> }
+            @default { <span class="muted">מתקשר…</span> }
+          }
+          <span class="keys">
+            @for (k of keys(state()); track k) {
+              <button type="button" class="keybtn" [attr.data-key]="k" [class.picked]="c.pressed === k"
+                      [attr.aria-label]="'לחיצה על ' + k + ' עבור ' + c.phone" (click)="press(c.phone, k)">{{ k }}</button>
+            }
+          </span>
+          @if (rejection(c)) { <span class="muted">{{ rejection(c) }}</span> }
+        </div>
+      } @empty {
+        <p class="muted">עוד אין מתקשרים. הוסיפו מספר או את כל המוכרים.</p>
+      }
+    </section>
+  }
+
+  <p class="center"><a class="linkbtn" routerLink="/">חזרה לדף הבית</a></p>
+</main>

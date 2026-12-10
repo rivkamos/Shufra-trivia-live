@@ -1,0 +1,29 @@
+.answerset { border: 0; padding: 0; display: grid; gap: 10px; }
+.answerrow { display: flex; align-items: center; gap: 12px; }
+.answerrow input[type='checkbox'] { width: 28px; height: 28px; accent-color: var(--lime); flex: none; }
+.answerrow input:not([type='checkbox']) { flex: 1; }
+.rostercard { margin-top: 20px; }
+.rostercard h3 { margin: 10px 0; }
+.rostercard .rowactions { justify-content: space-between; margin-bottom: 8px; }
+.rosterlist { list-style: none; padding: 0; display: grid; gap: 8px; align-content: start; }
+.rosterlist li { display: flex; gap: 12px; justify-content: space-between; }
+.questionlist { padding-inline-start: 22px; display: grid; gap: 10px; margin-bottom: 20px; }
+.pillbtn { display: inline-block; text-decoration: none; }
+.linkbtn { color: var(--lime); font-size: 16px; }
+.questionlist li { display: grid; gap: 8px; padding: 10px; border: 2px solid transparent; border-radius: 12px; }
+.questionlist li.editing { border-color: var(--lime); }
+.rowactions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.smallbtn {
+  background: transparent; color: #fff; border: 2px solid #fff; border-radius: 99px;
+  padding: 6px 14px; min-height: 36px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+}
+.smallbtn:hover:not(:disabled) { border-color: var(--lime); color: var(--lime); }
+.smallbtn:disabled { opacity: 0.4; cursor: not-allowed; }
+.smallbtn.danger { border-color: #ff6b6b; color: #ff6b6b; }
+.imagefield { display: grid; gap: 10px; justify-items: start; }
+.filebtn { display: inline-flex; align-items: center; cursor: pointer; }
+.filebtn:focus-within { outline: 3px solid var(--lime); outline-offset: 3px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.imagepreview { max-width: 100%; max-height: 200px; border: 2px solid var(--lime); border-radius: 12px; object-fit: contain; }
+.videofield { display: grid; gap: 10px; justify-items: start; }
+.videofield label { display: grid; gap: 6px; width: 100%; }
