@@ -2,7 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { DataGateway } from '../../../core/data/data-gateway';
 import { MockDataGateway } from '../../../core/data/mock-data-gateway';
-import { AUTH_MESSAGES, Home, SERVER_UNREACHABLE } from './home.component';
+import { SERVER_UNREACHABLE, ServerStatus } from '../../../core/data/server-status';
+import { AUTH_MESSAGES, Home } from './home.component';
 
 describe('Home screen', () => {
   async function submit(email: string, password: string, signup = false) {
@@ -83,6 +84,28 @@ describe('Home screen with a gateway that talks to a server', () => {
     const fixture = await render({ supportsGoogleLogin: false });
 
     expect((fixture.nativeElement as HTMLElement).querySelector('.googlebtn')).toBeNull();
+  });
+
+  const alert = (el: HTMLElement) => el.querySelector('[role=alert]')?.textContent;
+  const offline = () => Promise.reject(new Error('offline'));
+
+  it('says so when it cannot even ask who is signed in', async () => {
+    const fixture = await render({ currentOrganizer: offline });
+    fixture.detectChanges();
+
+    expect(alert(fixture.nativeElement as HTMLElement)).toContain(SERVER_UNREACHABLE);
+  });
+
+  it('says so when the guard sends a visitor back because the server is down', async () => {
+    const fixture = await render({
+      currentOrganizer: async () => ({ email: 'dana@example.com' }),
+    });
+    const el = fixture.nativeElement as HTMLElement;
+
+    TestBed.inject(ServerStatus).unreachable.set(true);
+    fixture.detectChanges();
+
+    expect(alert(el)).toContain(SERVER_UNREACHABLE);
   });
 
   it('says so, and stays usable, when the server cannot be reached', async () => {

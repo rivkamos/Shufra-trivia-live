@@ -40,6 +40,7 @@
   <p class="center"><a class="linkbtn" routerLink="/organizer/lists">רשימות משתתפים</a></p>
 
   <div class="center" style="margin-top: 30px">
+    <p class="formerror" role="alert" data-server-error>{{ serverError() }}</p>
     <button class="linkbtn" type="button" (click)="logout()">יציאה</button>
   </div>
 </main>
