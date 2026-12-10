@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { DataGateway } from '../../../core/data/data-gateway';
 import { MockDataGateway } from '../../../core/data/mock-data-gateway';
+import { SERVER_UNREACHABLE } from '../../../core/data/server-status';
 import { GAME_MESSAGES, Organizer } from './organizer.component';
 
 describe('Organizer screen: creating a game', () => {
@@ -101,5 +102,52 @@ describe('Organizer screen: creating a game', () => {
     expect(el.querySelector('[data-duplicate-error]')?.textContent).toContain(
       GAME_MESSAGES['not-found'],
     );
+  });
+});
+
+describe('Organizer screen when the server cannot be reached', () => {
+  const offline = () => Promise.reject(new Error('offline'));
+
+  async function open(gateway: Partial<DataGateway>) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        {
+          provide: DataGateway,
+          useValue: {
+            currentOrganizer: async () => ({ email: 'dana@example.com' }),
+            listGames: async () => [],
+            ...gateway,
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(Organizer);
+    const el = fixture.nativeElement as HTMLElement;
+    const settle = async () => {
+      await new Promise((r) => setTimeout(r));
+      fixture.detectChanges();
+    };
+    await settle();
+    return { el, settle, message: () => el.querySelector('[data-server-error]')?.textContent };
+  }
+
+  it('says so when it cannot load who is signed in', async () => {
+    const { message } = await open({ currentOrganizer: offline });
+
+    expect(message()).toContain(SERVER_UNREACHABLE);
+  });
+
+  it('says so, and stays on the page, when signing out fails', async () => {
+    const navigate = vi.fn();
+    const { el, settle, message } = await open({ logout: offline });
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockImplementation(navigate);
+    expect(message()?.trim()).toBe('');
+
+    [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('יציאה'))!.click();
+    await settle();
+
+    expect(message()).toContain(SERVER_UNREACHABLE);
+    expect(navigate).not.toHaveBeenCalled();
   });
 });

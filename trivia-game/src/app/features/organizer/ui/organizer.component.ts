@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { DataGateway } from '../../../core/data/data-gateway';
+import { SERVER_UNREACHABLE } from '../../../core/data/server-status';
 import { GameError, OrganizerGame } from '../../../core/domain/model';
 
 /** Hebrew text for each reason the gateway can refuse a new or duplicated game. */
@@ -30,9 +31,13 @@ export class Organizer {
   protected readonly busy = signal(false);
   protected readonly duplicating = signal(false);
   protected readonly duplicateError = signal('');
+  protected readonly serverError = signal('');
 
   constructor() {
-    this.gateway.currentOrganizer().then((o) => this.email.set(o?.email ?? ''));
+    this.gateway.currentOrganizer().then(
+      (o) => this.email.set(o?.email ?? ''),
+      () => this.serverError.set(SERVER_UNREACHABLE),
+    );
     this.gateway.listGames().then((games) => this.games.set(games));
   }
 
@@ -73,7 +78,14 @@ export class Organizer {
   }
 
   protected async logout(): Promise<void> {
-    await this.gateway.logout();
+    this.serverError.set('');
+    try {
+      await this.gateway.logout();
+    } catch {
+      // The session is still open on the server, so stay signed in here too.
+      this.serverError.set(SERVER_UNREACHABLE);
+      return;
+    }
     await this.router.navigateByUrl('/');
   }
 }

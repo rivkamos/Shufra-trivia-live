@@ -26,6 +26,8 @@ import {
 import { normalizeEmail, type AuthError, type AuthResult } from '../../../core/client-domain';
 import { Accounts, type AccountResult } from '../domain/accounts';
 import { LoginLimiter } from '../domain/login-limiter';
+import { SignUpLimiter } from '../domain/sign-up-limiter';
+import type { Attempt } from '../domain/window-counters';
 
 interface Request {
   readonly headers: { readonly cookie?: string };
@@ -51,11 +53,18 @@ function credentials(body: unknown): { email: string; password: string } {
   return { email, password };
 }
 
+function refuseOverLimit(attempt: Attempt, response: Response): void {
+  if (attempt.allowed) return;
+  response.setHeader('Retry-After', String(attempt.retryAfterSeconds));
+  throw apiError(429, 'too-many-attempts');
+}
+
 @Controller('auth')
 export class AuthController {
   constructor(
     @Inject(Accounts) private readonly accounts: Accounts,
     @Inject(LoginLimiter) private readonly limiter: LoginLimiter,
+    @Inject(SignUpLimiter) private readonly signUps: SignUpLimiter,
     @Inject(SESSIONS) private readonly sessions: SessionStore,
     @Inject(SessionCookie) private readonly cookie: SessionCookie,
   ) {}
@@ -68,6 +77,7 @@ export class AuthController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<AuthResult> {
     const { email, password } = credentials(body);
+    refuseOverLimit(this.signUps.attempt(request.ip ?? ''), response);
     return this.signIn(await this.accounts.signUp(email, password), request, response);
   }
 
@@ -82,11 +92,7 @@ export class AuthController {
     const { email, password } = credentials(body);
     const address = request.ip ?? '';
     const account = normalizeEmail(email).slice(0, 300);
-    const attempt = this.limiter.attempt(address, account);
-    if (!attempt.allowed) {
-      response.setHeader('Retry-After', String(attempt.retryAfterSeconds));
-      throw apiError(429, 'too-many-attempts');
-    }
+    refuseOverLimit(this.limiter.attempt(address, account), response);
     const result = await this.accounts.logIn(email, password);
     if (result.ok) this.limiter.succeeded(address, account);
     return this.signIn(result, request, response);

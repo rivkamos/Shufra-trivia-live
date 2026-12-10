@@ -8,6 +8,7 @@ describe('loadConfig', () => {
       databaseUrl: DATABASE_URL,
       port: 3000,
       secureCookies: true,
+      trustProxy: false,
     });
   });
 
@@ -22,6 +23,20 @@ describe('loadConfig', () => {
   it('lets plain-HTTP development turn the secure cookie off, and nothing else', () => {
     expect(loadConfig({ DATABASE_URL, COOKIE_SECURE: 'false' }).secureCookies).toBe(false);
     expect(() => loadConfig({ DATABASE_URL, COOKIE_SECURE: 'no' })).toThrow('COOKIE_SECURE');
+  });
+
+  it('trusts no proxy unless told which, by hop count or address', () => {
+    const trust = (TRUST_PROXY: string) => loadConfig({ DATABASE_URL, TRUST_PROXY }).trustProxy;
+
+    expect(trust('')).toBe(false);
+    expect(trust('false')).toBe(false);
+    expect(trust('1')).toBe(1);
+    expect(trust('loopback')).toBe('loopback');
+    expect(trust('10.0.0.0/8, ::1')).toBe('10.0.0.0/8, ::1');
+  });
+
+  it.each(['true', 'yes', '-1', '10.0.0.0/99', 'loopback,'])('refuses TRUST_PROXY=%s', (value) => {
+    expect(() => loadConfig({ DATABASE_URL, TRUST_PROXY: value })).toThrow('TRUST_PROXY');
   });
 
   it.each(['abc', '-1', '70000', '1.5'])('refuses the port %s', (PORT) => {

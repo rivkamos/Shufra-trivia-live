@@ -37,6 +37,9 @@ This picks `src/environments/environment.http.ts` and proxies `/api` (`proxy.con
 and the API share an origin. A production build for the server is `ng build -c production,http`,
 served from the same origin as the API.
 
+The proxy forwards each client's address (`"xfwd": true`). Set `TRUST_PROXY=loopback` in the
+server's `.env`, or all clients share one login and sign-up limit; see the server's README.
+
 Only sign-up, login, logout and the current organizer work there so far. Other calls fail with
 `NotImplementedError`, and there is no Google button. To add one, replace its `pending(...)` line in
 `src/app/core/data/http-data-gateway.ts`:

@@ -10,6 +10,7 @@
 
     @if (signedInAs(); as who) {
       <p class="muted">מחוברים בתור <span dir="ltr">{{ who }}</span></p>
+      <p class="autherror" role="alert">{{ error() }}</p>
       <button class="glowbtn" type="button" (click)="enter()">לאזור המארגן</button>
     } @else {
       <h1 class="formtitle">{{ mode() === 'login' ? 'התחברות מארגן' : 'הרשמת מארגן' }}</h1>

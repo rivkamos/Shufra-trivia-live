@@ -1,6 +1,8 @@
 import { startTestApp, type TestApp } from '../../../test/support/test-app';
+import { CSRF_HEADER } from '../../core/client-domain';
 import { PgDatabase } from '../../core/database/pg-database';
 import { LOGIN_LIMITS } from './domain/login-limiter';
+import { SIGN_UP_LIMIT } from './domain/sign-up-limiter';
 
 const EMAIL = 'dana@example.com';
 const PASSWORD = 'sandwich-42';
@@ -167,6 +169,46 @@ describe('organizer accounts over HTTP (real Postgres)', () => {
       expect(blocked).toMatchObject({ status: 429, body: fail('too-many-attempts') });
       expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0);
     }
+  });
+
+  /** A request as a reverse proxy sends it on, naming the client in X-Forwarded-For. */
+  const postFrom = (address: string, path: string, body: unknown) =>
+    server.client().request('POST', path, {
+      headers: {
+        'content-type': 'application/json',
+        [CSRF_HEADER]: '1',
+        'x-forwarded-for': address,
+      },
+      body: JSON.stringify(body),
+    });
+  const signUpFrom = (address: string, email: string) =>
+    postFrom(address, '/api/auth/signup', { email, password: PASSWORD });
+
+  it('limits sign-ups from one address, ignoring a forwarded address by default', async () => {
+    for (let i = 0; i < SIGN_UP_LIMIT.perAddress; i++) {
+      expect((await signUpFrom(`10.0.0.${i}`, `user${i}@example.com`)).status).toBe(201);
+    }
+
+    const blocked = await signUpFrom('10.0.1.1', 'one-more@example.com');
+
+    expect(blocked).toMatchObject({ status: 429, body: fail('too-many-attempts') });
+    expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect(await db.query('SELECT 1 FROM organizers')).toHaveLength(SIGN_UP_LIMIT.perAddress);
+  });
+
+  it('behind a trusted proxy, limits each forwarded address on its own', async () => {
+    await db.onApplicationShutdown();
+    await server.close();
+    server = await startTestApp({ trustProxy: 'loopback' });
+    db = new PgDatabase(server.database.url);
+    const login = (address: string, password: string) =>
+      postFrom(address, '/api/auth/login', { email: EMAIL, password });
+    expect((await signUpFrom('203.0.113.1', EMAIL)).status).toBe(201);
+
+    for (let i = 0; i < LOGIN_LIMITS.perAccount; i++) await login('198.51.100.7', 'wrong-pass');
+
+    expect((await login('198.51.100.7', PASSWORD)).status).toBe(429);
+    expect((await login('203.0.113.1', PASSWORD)).status).toBe(200);
   });
 
   it.each(['/api/auth/signup', '/api/auth/login', '/api/auth/logout'])(

@@ -1,9 +1,16 @@
+import { isIP } from 'node:net';
+
 export interface AppConfig {
   readonly databaseUrl: string;
   /** 0 picks a free port. */
   readonly port: number;
   /** Send the session cookie over HTTPS only. Default true. */
   readonly secureCookies?: boolean;
+  /**
+   * Which reverse proxies may name the client in X-Forwarded-For: a number of hops, or a list of
+   * addresses (Express "trust proxy"). Default false: the connecting address is the client.
+   */
+  readonly trustProxy?: false | number | string;
 }
 
 const DEFAULT_PORT = 3000;
@@ -20,5 +27,28 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
   if (secure !== 'true' && secure !== 'false') {
     throw new Error('COOKIE_SECURE must be true or false');
   }
-  return { databaseUrl, port, secureCookies: secure === 'true' };
+  return {
+    databaseUrl,
+    port,
+    secureCookies: secure === 'true',
+    trustProxy: trustProxy(env['TRUST_PROXY']),
+  };
+}
+
+const NAMED_SUBNETS = ['loopback', 'linklocal', 'uniquelocal'];
+
+function isAddressOrSubnet(item: string): boolean {
+  if (NAMED_SUBNETS.includes(item)) return true;
+  const [address = '', prefix, ...rest] = item.split('/');
+  const family = isIP(address);
+  if (!family || rest.length) return false;
+  return prefix === undefined || (/^\d+$/.test(prefix) && +prefix <= (family === 4 ? 32 : 128));
+}
+
+/** "true" is refused: it would believe any address a client typed. */
+function trustProxy(value: string | undefined): false | number | string {
+  if (!value || value === 'false') return false;
+  if (/^\d+$/.test(value)) return Number(value);
+  if (value.split(',').every((item) => isAddressOrSubnet(item.trim()))) return value;
+  throw new Error('TRUST_PROXY must be false, a number of proxies, or a list of their addresses');
 }
