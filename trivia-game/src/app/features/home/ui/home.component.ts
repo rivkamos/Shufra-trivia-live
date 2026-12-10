@@ -8,7 +8,7 @@ import { AuthError, AuthResult } from '../../../core/domain/model';
 /** Hebrew text for each failure the gateway can report. */
 export const AUTH_MESSAGES: Record<AuthError, string> = {
   'invalid-credentials': 'האימייל או הסיסמה שגויים. נסו שוב.',
-  'duplicate-email': 'כבר קיים חשבון עם האימייל הזה. נסו להתחבר.',
+  'duplicate-email': 'כבר קיים חשבון עם האימייל הזה. נסו להתחבר, גם עם Google.',
   'invalid-input': `יש להזין אימייל תקין וסיסמה של ${MIN_PASSWORD_LENGTH} תווים לפחות.`,
 };
 
@@ -40,18 +40,26 @@ export class Home {
     this.error.set(undefined);
   }
 
-  protected async submit(): Promise<void> {
-    this.busy.set(true);
-    this.error.set(undefined);
+  protected submit(): Promise<void> {
     const [email, password] = [this.email(), this.password()];
     const login = this.mode() === 'login';
+    return this.authenticate(() =>
+      login ? this.gateway.login(email, password) : this.gateway.signUp(email, password),
+    );
+  }
+
+  protected google(): Promise<void> {
+    return this.authenticate(() => this.gateway.loginWithGoogle());
+  }
+
+  private async authenticate(attempt: () => Promise<AuthResult>): Promise<void> {
+    this.busy.set(true);
+    this.error.set(undefined);
     // Zoneless Angular only knows about work it is told about. Without this task, whenStable()
     // (tests, SSR) resolves while the gateway call (async hashing) is still in flight.
     const done = this.pendingTasks.add();
     try {
-      const result: AuthResult = await (login
-        ? this.gateway.login(email, password)
-        : this.gateway.signUp(email, password));
+      const result = await attempt();
       this.busy.set(false);
       if (result.ok) {
         this.password.set('');

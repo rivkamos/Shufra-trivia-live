@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { DataGateway } from '../../../core/data/data-gateway';
 import { MockDataGateway } from '../../../core/data/mock-data-gateway';
 import { AUTH_MESSAGES, Home } from './home.component';
@@ -40,5 +40,28 @@ describe('Home screen', () => {
   it('shows a Hebrew error for a duplicate email on sign-up', async () => {
     const el = await submit('dana@example.com', 'sandwich-42', true);
     expect(el.querySelector('.autherror')?.textContent).toContain(AUTH_MESSAGES['duplicate-email']);
+  });
+
+  it('signs in with Google and moves to the organizer area, keeping one primary button', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: DataGateway, useClass: MockDataGateway }],
+    });
+    const gateway = TestBed.inject(DataGateway);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(Home);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const google = el.querySelector<HTMLButtonElement>('.googlebtn')!;
+
+    expect(google.textContent).toContain('התחברות עם Google');
+    expect(google.type).toBe('button');
+    expect(google.matches('.glowbtn, .pillbtn')).toBe(false);
+    expect(el.querySelectorAll('.glowbtn, .pillbtn')).toHaveLength(1);
+
+    google.click();
+    await fixture.whenStable();
+
+    expect(await gateway.currentOrganizer()).toBeDefined();
+    expect(navigate).toHaveBeenCalledWith('/organizer');
   });
 });
