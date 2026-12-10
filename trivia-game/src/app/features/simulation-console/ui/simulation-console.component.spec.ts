@@ -10,8 +10,9 @@ import { SimulationConsole } from './simulation-console.component';
 const noClock: Clock = { now: () => 0, setTimeout: () => () => undefined };
 
 describe('Simulation console screen', () => {
-  async function open(query: Record<string, string> = {}) {
-    const game = await new MockDataGateway().getGame();
+  async function open(query: Record<string, string> = {}, videoUrl?: string) {
+    const demo = await new MockDataGateway().getGame();
+    const game = videoUrl ? { ...demo, question: { ...demo.question, videoUrl } } : demo;
     const [hostEnd, consoleEnd] = createLinkedChannels();
     const core = new GameCore(game, hostEnd);
     TestBed.configureTestingModule({
@@ -60,5 +61,15 @@ describe('Simulation console screen', () => {
     core.start();
     el.querySelectorAll<HTMLElement>('[data-key="2"]')[0].click();
     expect(core.state().answeredCount).toBe(1);
+  });
+
+  it('during a video preview says answers are closed and a keypress is not counted', async () => {
+    const { core, el, click } = await open({ room: '4821' }, 'https://youtu.be/dQw4w9WgXcQ');
+    click('[data-add-known]');
+    core.start();
+    click('[data-key="2"]');
+    expect(el.textContent).toContain('סרטון מוצג, התשובות עוד לא נפתחו');
+    expect(el.textContent).toContain('השאלה לא פתוחה');
+    expect(core.state().answeredCount).toBe(0);
   });
 });

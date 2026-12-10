@@ -5,7 +5,7 @@ import { LeaderboardRow } from '../../../core/domain/model';
   selector: 'app-leaderboard',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @for (row of rows(); track row.name) {
+    @for (row of rows(); track row.id) {
       <div class="row" [class.r1]="row.rank === 1 && row.score > 0">
         <span class="n">{{ row.rank }}</span>
         <b class="name">{{ row.name }}</b>

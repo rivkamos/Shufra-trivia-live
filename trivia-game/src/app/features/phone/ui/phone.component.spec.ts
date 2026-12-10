@@ -6,7 +6,7 @@ import { GameCore } from '../../../core/domain/game-core';
 import { Phone } from './phone.component';
 
 describe('Phone screen: joining by phone number', () => {
-  async function open(imageUrl?: string) {
+  async function open(imageUrl?: string, namesakes: string[] = [], videos: string[] = []) {
     const gateway = new MockDataGateway();
     await gateway.signUp('dana@example.com', 'sandwich-42');
     const created = await gateway.createGame({ title: 'ערב חידון', gameNumber: '03-555-0199' });
@@ -20,7 +20,22 @@ describe('Phone screen: joining by phone number', () => {
       seconds: 9,
       imageUrl,
     });
+    // Later questions, each with a video.
+    for (const videoUrl of videos) {
+      await gateway.addQuestion(created.game.id, {
+        text: 'מה בסרטון?',
+        answers: [
+          { text: 'חתול', correct: true },
+          { text: 'כלב', correct: false },
+        ],
+        seconds: 9,
+        videoUrl,
+      });
+    }
     await gateway.addGameParticipant(created.game.id, { name: 'דנה כהן', phone: '050-1234567' });
+    for (const phone of namesakes) {
+      await gateway.addGameParticipant(created.game.id, { name: 'דנה כהן', phone });
+    }
     const game = await gateway.getPlayableGame(created.game.id);
     const [hostEnd, phoneEnd] = createLinkedChannels();
     const core = new GameCore(game!, hostEnd);
@@ -42,7 +57,7 @@ describe('Phone screen: joining by phone number', () => {
       await fixture.whenStable();
       fixture.detectChanges();
     };
-    return { el, fixture, core, type, submit, roomCode: game!.roomCode };
+    return { el, fixture, core, type, submit, hostEnd, phoneEnd, roomCode: game!.roomCode };
   }
 
   it('asks for a room code and a phone number, with no name field, and one primary button', async () => {
@@ -93,6 +108,66 @@ describe('Phone screen: joining by phone number', () => {
     expect(el.querySelector('[data-question-image]')?.getAttribute('src')).toBe(pixel);
   });
 
+  it('unlocks the answers when the question index changes, whatever phases were seen', async () => {
+    const { el, fixture, type, submit, roomCode, core, hostEnd } = await open();
+    await type('input[name=room]', roomCode);
+    await type('input[name=phone]', '050-123-4567');
+    await submit();
+    core.start();
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('button.ans')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLButtonElement>('button.ans')!.disabled).toBe(true);
+
+    // The board in between never reached this phone.
+    hostEnd.send({ type: 'state', state: { ...core.state(), questionIndex: 1 } });
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLButtonElement>('button.ans')!.disabled).toBe(false);
+  });
+
+  it('shows the question image during a video preview', async () => {
+    const pixel = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+    const { el, fixture, type, submit, roomCode, core, hostEnd } = await open();
+    await type('input[name=room]', roomCode);
+    await type('input[name=phone]', '050-123-4567');
+    await submit();
+    core.start();
+    const s = core.state();
+    hostEnd.send({
+      type: 'state',
+      state: { ...s, phase: 'preview', question: { ...s.question!, imageUrl: pixel } },
+    });
+    fixture.detectChanges();
+    expect(el.querySelector('[data-question-image]')?.getAttribute('src')).toBe(pixel);
+  });
+
+  it('during a video preview shows no answer buttons, and unlocks them when answers open', async () => {
+    const { el, fixture, type, submit, roomCode, core } = await open(
+      undefined,
+      [],
+      ['https://youtu.be/dQw4w9WgXcQ'],
+    );
+    await type('input[name=room]', roomCode);
+    await type('input[name=phone]', '050-123-4567');
+    await submit();
+    core.start();
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('button.ans')!.click();
+    core.showBoard();
+    core.nextQuestion();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('צפו בסרטון במסך הגדול');
+    expect(el.querySelector('button.ans')).toBeNull();
+    expect(el.querySelector('app-countdown')).toBeNull();
+
+    core.openAnswers();
+    fixture.detectChanges();
+    const first = el.querySelector<HTMLButtonElement>('button.ans')!;
+    expect(first.disabled).toBe(false);
+    first.click();
+    expect(core.state().answeredCount).toBe(1);
+  });
+
   it('keeps the secondary join by name and room code available', async () => {
     const { el, type, submit, roomCode, fixture } = await open();
     el.querySelector<HTMLButtonElement>('[data-mode-name]')!.click();
@@ -101,5 +176,38 @@ describe('Phone screen: joining by phone number', () => {
     await type('input[name=name]', 'אורח');
     await submit();
     expect(el.textContent).toContain('שלום אורח');
+  });
+
+  it('a person who joined by phone answers and ranks as themselves, even with a namesake', async () => {
+    const other = '052-7654321';
+    const { el, fixture, type, submit, roomCode, core } = await open(undefined, [other]);
+    // The namesake is a simulated caller on the host side of the same game.
+    const namesake = TestBed.inject(ANSWER_CHANNEL);
+    namesake.send({ type: 'join', roomCode, phone: other });
+    await type('input[name=room]', roomCode);
+    await type('input[name=phone]', '050-123-4567');
+    await submit();
+    core.start();
+    namesake.send({ type: 'answer', phone: other, option: 1 }); // first and correct
+    fixture.detectChanges();
+    el.querySelectorAll<HTMLButtonElement>('button.ans')[1].click(); // we answer wrong
+    expect(core.state().answeredCount).toBe(2);
+    core.showBoard();
+    fixture.detectChanges();
+    expect(el.querySelector('.score')?.textContent?.trim()).toBe('0');
+  });
+
+  it('an unknown caller the host assigns to a roster entry sees their own rank', async () => {
+    const { el, fixture, type, submit, roomCode, core } = await open();
+    await type('input[name=room]', roomCode);
+    await type('input[name=phone]', '050-9999999');
+    await submit();
+    core.assignUnknownCaller('050-9999999', 'דנה כהן');
+    core.start();
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('button.ans')!.click();
+    core.showBoard();
+    fixture.detectChanges();
+    expect(el.querySelector('.score')?.textContent?.trim()).toBe('1000');
   });
 });

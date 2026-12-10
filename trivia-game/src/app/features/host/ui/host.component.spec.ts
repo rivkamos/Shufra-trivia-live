@@ -7,7 +7,12 @@ import { MockDataGateway } from '../../../core/data/mock-data-gateway';
 import { Host } from './host.component';
 
 describe('Host screen', () => {
-  async function open(withQuestion: boolean | 'demo', imageUrl?: string, videoUrl?: string) {
+  async function open(
+    withQuestion: boolean | 'demo',
+    imageUrl?: string,
+    videoUrl?: string,
+    namesakes: string[] = [],
+  ) {
     const [hostEnd, phoneEnd] = createLinkedChannels();
     let roomCode = '';
     const route = { snapshot: { paramMap: convertToParamMap({}) } };
@@ -26,6 +31,9 @@ describe('Host screen', () => {
       if (!created.ok) throw new Error('setup');
       roomCode = created.game.roomCode;
       await gateway.addGameParticipant(created.game.id, { name: 'דנה כהן', phone: '050-1234567' });
+      for (const phone of namesakes) {
+        await gateway.addGameParticipant(created.game.id, { name: 'דנה כהן', phone });
+      }
       if (withQuestion) {
         await gateway.addQuestion(created.game.id, {
           text: 'מהי בירת צרפת?',
@@ -49,7 +57,9 @@ describe('Host screen', () => {
       el.querySelector<HTMLButtonElement>('.glowbtn')!.click();
       fixture.detectChanges();
     };
-    return { el, clickStart, fixture, phoneEnd, roomCode };
+    /** For a video question: from the preview to the open question. */
+    const openAnswers = clickStart;
+    return { el, clickStart, openAnswers, fixture, phoneEnd, roomCode };
   }
 
   it("links to the simulation console with this game's room code", async () => {
@@ -94,12 +104,13 @@ describe('Host screen', () => {
   });
 
   it('shows a locked-down embedded player for a valid video link while the question runs', async () => {
-    const { el, clickStart } = await open(
+    const { el, clickStart, openAnswers } = await open(
       true,
       undefined,
       'https://www.youtube.com/watch?v=dQw4w9WgXcQ&autoplay=1',
     );
     await clickStart();
+    await openAnswers();
     const frame = el.querySelector<HTMLIFrameElement>('iframe[data-question-video]')!;
     expect(frame.getAttribute('src')).toBe(
       'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0&playsinline=1',
@@ -110,6 +121,52 @@ describe('Host screen', () => {
     expect(frame.getAttribute('referrerpolicy')).toBe('strict-origin-when-cross-origin');
     expect(frame.getAttribute('title')).toBeTruthy();
     expect(frame.getAttribute('allow')).not.toContain('autoplay');
+  });
+
+  it('previews a video question: no timer or options, one primary button that opens the answers', async () => {
+    const { el, clickStart, openAnswers, fixture, phoneEnd, roomCode } = await open(
+      true,
+      undefined,
+      'https://youtu.be/dQw4w9WgXcQ',
+    );
+    phoneEnd.send({ type: 'join', roomCode, phone: '050-1234567' });
+    await clickStart();
+    expect(el.querySelector('.qtext')?.textContent).toContain('מהי בירת צרפת?');
+    expect(el.querySelector('[data-question-video]')).not.toBeNull();
+    expect(el.querySelector('app-countdown')).toBeNull();
+    expect(el.querySelector('.ans')).toBeNull();
+    const primary = el.querySelectorAll('.glowbtn');
+    expect(primary).toHaveLength(1);
+    expect(primary[0].textContent).toContain('פתיחת תשובות');
+    phoneEnd.send({ type: 'answer', phone: '050-1234567', option: 1 });
+    fixture.detectChanges();
+
+    await openAnswers();
+    expect(el.querySelector('app-countdown')).not.toBeNull();
+    expect(el.querySelectorAll('.ans')).toHaveLength(2);
+    expect(el.querySelector('.callrow [aria-live]')?.textContent?.trim()).toBe('0/1');
+  });
+
+  it('keeps the same player when the answers open, so a playing video is not restarted', async () => {
+    const { el, clickStart, openAnswers } = await open(
+      true,
+      undefined,
+      'https://youtu.be/dQw4w9WgXcQ',
+    );
+    await clickStart();
+    const frame = el.querySelector('iframe[data-question-video]');
+    expect(frame).not.toBeNull();
+    await openAnswers();
+    expect(el.querySelector('app-countdown')).not.toBeNull();
+    expect(el.querySelector('iframe[data-question-video]')).toBe(frame);
+  });
+
+  it('shows the question image during a video preview', async () => {
+    const pixel = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+    const { el, clickStart } = await open(true, pixel, 'https://youtu.be/dQw4w9WgXcQ');
+    await clickStart();
+    expect(el.querySelector('app-countdown')).toBeNull();
+    expect(el.querySelector('[data-question-image]')?.getAttribute('src')).toBe(pixel);
   });
 
   it('shows no player when the question has no video', async () => {
@@ -170,5 +227,22 @@ describe('Host screen', () => {
     fixture.detectChanges();
     expect(el.querySelector('.unknownrow')).toBeNull();
     expect(el.querySelectorAll('.chip').length).toBe(0);
+  });
+
+  it('with two roster entries of the same name, each gets its own assign button', async () => {
+    const { el, fixture, phoneEnd, roomCode } = await open(true, undefined, undefined, [
+      '052-7654321',
+    ]);
+    phoneEnd.send({ type: 'join', roomCode, phone: '050-999-9999' });
+    fixture.detectChanges();
+    const buttons = Array.from(
+      el.querySelectorAll<HTMLButtonElement>('.unknownrow .smallbtn'),
+    ).filter((b) => b.textContent?.includes('דנה כהן'));
+    expect(buttons).toHaveLength(2);
+    buttons.find((b) => b.textContent?.includes('+972527654321'))!.click();
+    fixture.detectChanges();
+    const here = Array.from(el.querySelectorAll('.rosterrow.here'));
+    expect(here).toHaveLength(1);
+    expect(here[0].textContent).toContain('+972527654321');
   });
 });

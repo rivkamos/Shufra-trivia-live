@@ -4,6 +4,7 @@ import { ANSWER_CHANNEL } from '../../../core/tokens';
 import { JoinRejection } from '../../../core/domain/answer-channel';
 import { PublicState } from '../../../core/domain/model';
 import { normalizePhone } from '../../../core/domain/phone-number';
+import { playerIdForName } from '../../../core/domain/player-identity';
 import { Countdown } from '../../../shared/ui/countdown/countdown.component';
 
 /** Hebrew text for each reason the host refuses a phone join. */
@@ -22,14 +23,14 @@ export class Phone implements OnDestroy {
   private readonly channel = inject(ANSWER_CHANNEL);
   private readonly unsubscribe = this.channel.subscribe((m) => {
     if (m.type === 'state') {
-      // A new question opening after the board: unlock the answer buttons again.
-      if (m.state.phase === 'question' && this.state()?.phase === 'board')
-        this.chosen.set(undefined);
+      // A new question unlocks the answer buttons.
+      if (m.state.questionIndex !== this.state()?.questionIndex) this.chosen.set(undefined);
       this.state.set(m.state);
     } else if (m.type === 'joined' && m.phone === this.typedPhoneKey()) {
       // The host identified us from its roster: the name shown is the roster's, not typed.
       this.pending.set(false);
       this.error.set(''); // an earlier unknown-phone message is stale once the host assigned this number
+      this.caller.set({ phone: m.phone, playerId: m.playerId ?? m.phone });
       this.joinedAs.set(m.name);
     } else if (m.type === 'rejected' && m.phone === this.typedPhoneKey()) {
       this.pending.set(false);
@@ -47,6 +48,8 @@ export class Phone implements OnDestroy {
   protected readonly error = signal('');
   protected readonly joinedAs = signal<string | undefined>(undefined);
   protected readonly chosen = signal<number | undefined>(undefined);
+  /** Set when joined by phone: we are then identified by it, since names may repeat. */
+  private readonly caller = signal<{ phone: string; playerId: string } | undefined>(undefined);
 
   protected join(): void {
     if (!this.roomCode().trim()) return;
@@ -60,6 +63,7 @@ export class Phone implements OnDestroy {
     const name = this.name().trim();
     if (!name) return;
     this.channel.send({ type: 'join', roomCode: this.roomCode(), name });
+    this.caller.set(undefined);
     this.joinedAs.set(name);
   }
 
@@ -77,17 +81,25 @@ export class Phone implements OnDestroy {
     const name = this.joinedAs();
     if (!name || this.chosen() !== undefined) return;
     this.chosen.set(option);
-    this.channel.send({ type: 'answer', name, option });
+    const phone = this.caller()?.phone;
+    this.channel.send(phone ? { type: 'answer', phone, option } : { type: 'answer', name, option });
   }
 
   protected myRow(s: PublicState) {
-    return s.leaderboard.find((r) => r.name === this.joinedAs());
+    const id = this.caller()?.playerId ?? this.typedPlayerId(s);
+    return s.leaderboard.find((r) => r.id === id);
+  }
+
+  private typedPlayerId(s: PublicState): string | undefined {
+    const name = this.joinedAs();
+    if (!name) return undefined;
+    const entryIds = s.roster.filter((p) => p.name === name).map((p) => p.playerId);
+    return playerIdForName(name, entryIds, s.leaderboard);
   }
 
   /** Joined means the host's list contains our name (host confirmed). */
   protected confirmed(s: PublicState | undefined): boolean {
-    const me = this.joinedAs();
-    return !!s && !!me && s.joined.includes(me);
+    return !!s && !!this.joinedAs() && !!this.myRow(s);
   }
 
   ngOnDestroy(): void {

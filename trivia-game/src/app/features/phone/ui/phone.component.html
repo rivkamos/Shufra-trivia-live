@@ -37,6 +37,13 @@
         <div class="big lime center">{{ s.joined.length }}</div>
         <p class="center muted">מצטרפים</p>
       }
+      @case ('preview') {
+        <h2 class="center qphone">{{ s.question?.text }}</h2>
+        @if (s.question?.imageUrl; as img) {
+          <img class="qimage" data-question-image [src]="img" alt="" />
+        }
+        <p class="center muted" aria-live="polite">צפו בסרטון במסך הגדול. התשובות ייפתחו מיד אחריו.</p>
+      }
       @case ('closed') {
         <h2 class="center qphone">{{ s.question?.text }}</h2>
         @if (s.question?.imageUrl; as img) {

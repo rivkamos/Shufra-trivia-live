@@ -21,6 +21,9 @@
     <p class="muted" aria-live="polite">
       @if (state(); as s) {
         מחובר למשחק <b>{{ s.title }}</b> · שלב: {{ s.phase }} · ענו {{ s.answeredCount }}/{{ s.joined.length }}
+        @if (s.phase === 'preview') {
+          · <b>סרטון מוצג, התשובות עוד לא נפתחו</b>
+        }
       } @else {
         ממתינים למארח עם קוד החדר הזה…
       }

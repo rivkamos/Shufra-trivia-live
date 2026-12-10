@@ -7,13 +7,15 @@ import { PublicState } from './model';
  * Participant → host:
  *   - `join`   { roomCode, phone }  a participant enters the room, identified by the game's roster
  *   - `join`   { roomCode, name }   secondary browser join with a typed name (ticket 01)
- *   - `answer` { name, option }     option is the pressed key, 1..4 (browser: identified by joined name)
+ *   - `answer` { name, option }     option is the pressed key, 1..4 (browser join by name: identified by that name)
  *   - `answer` { phone, option }    a keypress from a caller identified by phone (ticket 14); the core
- *                                   resolves the phone to the roster name, so scoring is identical
+ *                                   resolves the phone to the player, so scoring is identical
  *   - `sync`   { roomCode }         a tool (simulation console) asks the host to re-send its state
  * Host → participants:
  *   - `state`    { state }          public snapshot, sent after every change
- *   - `joined`   { phone, name }    reply to a phone join that matched the roster (phone is normalized)
+ *   - `joined`   { phone, name, playerId? }  reply to a phone join that matched the roster (phone is
+ *                                   normalized); `playerId` is sent only when the player's id (as in
+ *                                   `state.leaderboard`) is not this phone
  *   - `rejected` { phone, reason }  reply to a phone join that did not match; the phone is as typed
  *                                   when it could not be normalized
  *   - `answer-rejected` { phone, reason }  reply to a phone keypress that was not counted (phone normalized)
@@ -35,12 +37,12 @@ export type ParticipantEvent =
  */
 export type JoinRejection = 'unknown-phone' | 'invalid-phone';
 
-/** Why a phone keypress was not counted. 'not-open' covers before the question and after the timer. */
+/** Why a phone keypress was not counted. 'not-open' covers before the question, a video preview and after the timer. */
 export type AnswerRejection = 'not-on-line' | 'not-open' | 'already-answered' | 'invalid-option';
 
 export type HostMessage =
   | { type: 'state'; state: PublicState }
-  | { type: 'joined'; phone: string; name: string }
+  | { type: 'joined'; phone: string; name: string; playerId?: string }
   | { type: 'rejected'; phone: string; reason: JoinRejection }
   | { type: 'answer-rejected'; phone: string; reason: AnswerRejection };
 

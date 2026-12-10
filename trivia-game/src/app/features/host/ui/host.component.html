@@ -7,6 +7,24 @@
   </header>
 
   <main class="wrap">
+    <!-- Outside the switch so one player lives through preview and question: a playing video is not restarted. -->
+    @if (s.phase === 'preview' || s.phase === 'question') {
+      @if (s.phase === 'preview') {
+        <h1 class="qtext center">{{ s.question?.text }}</h1>
+      } @else {
+        <div class="qhead">
+          <h1 class="qtext">{{ s.question?.text }}</h1>
+          <div class="timerbox">
+            <div class="muted">שניות</div>
+            <app-countdown [endsAt]="s.endsAt" />
+          </div>
+        </div>
+      }
+      @if (s.question?.imageUrl; as img) {
+        <img class="qimage" data-question-image [src]="img" alt="" />
+      }
+      <app-question-video-player [video]="s.question?.videoUrl" />
+    }
     @switch (s.phase) {
       @case ('lobby') {
         <section class="hero">
@@ -19,7 +37,7 @@
         <section class="grid2">
           <div class="card">
             <h2>מצטרפים עכשיו <span class="lime">{{ s.joined.length }}</span></h2>
-            @for (name of s.joined; track name) {
+            @for (name of s.joined; track $index) {
               <span class="chip">{{ name }}</span>
             } @empty {
               <p class="muted">ממתינים למצטרפים…</p>
@@ -37,18 +55,11 @@
           </div>
         </section>
       }
+      @case ('preview') {
+        <p class="center muted">התשובות ייפתחו אחרי הסרטון</p>
+        <div class="center"><button class="glowbtn" (click)="openAnswers()">פתיחת תשובות</button></div>
+      }
       @case ('question') {
-        <div class="qhead">
-          <h1 class="qtext">{{ s.question?.text }}</h1>
-          <div class="timerbox">
-            <div class="muted">שניות</div>
-            <app-countdown [endsAt]="s.endsAt" />
-          </div>
-        </div>
-        @if (s.question?.imageUrl; as img) {
-          <img class="qimage" data-question-image [src]="img" alt="" />
-        }
-        <app-question-video-player [video]="s.question?.videoUrl" />
         <div class="grid4">
           @for (opt of s.question?.options; track $index) {
             <div class="ans"><i>{{ $index + 1 }}</i>{{ opt }}</div>
@@ -118,8 +129,8 @@
             <span class="chip unknownchip">לא מוכר</span>
             <b dir="ltr">{{ phone }}</b>
             <span class="assignopts">
-              @for (name of unmatched(s); track name) {
-                <button type="button" class="smallbtn" (click)="assign(phone, name)">שייך ל{{ name }}</button>
+              @for (p of unmatched(s); track p.phone) {
+                <button type="button" class="smallbtn" (click)="assign(phone, p.name, p.phone)">שייך ל{{ p.name }}@if (sharedName(s, p.name)) { <span dir="ltr">{{ p.phone }}</span>}</button>
               }
               <input #typed class="nameinput" type="text" placeholder="או הקלידו שם" aria-label="שם לשיוך" />
               <button type="button" class="smallbtn" (click)="assign(phone, typed.value)">שייך</button>

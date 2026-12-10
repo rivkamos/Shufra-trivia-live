@@ -31,22 +31,31 @@ export interface Game {
   followUpQuestions?: Question[];
 }
 
-/** 'closed': answering is over (timer ended), correct answer revealed, board not yet shown. */
-export type Phase = 'lobby' | 'question' | 'closed' | 'board' | 'finished';
+/**
+ * 'preview': a video question is on the projector, answers not open yet and no timer.
+ * 'closed': answering is over (timer ended), correct answer revealed, board not yet shown.
+ */
+export type Phase = 'lobby' | 'preview' | 'question' | 'closed' | 'board' | 'finished';
 
 export interface LeaderboardRow {
   rank: number;
+  /** The player's identity; names may repeat. */
+  id: string;
   name: string;
   score: number;
 }
 
 export interface RosterRow extends Participant {
   joined: boolean;
+  /** The id this entry plays under, matching its leaderboard row. */
+  playerId: string;
 }
 
 /** What phones and the board are allowed to see. Never leaks the answer before the board phase. */
 export interface PublicState {
   phase: Phase;
+  /** Zero-based position of the current question; a change means a new question. */
+  questionIndex: number;
   title: string;
   gameNumber: string;
   roomCode: string;
