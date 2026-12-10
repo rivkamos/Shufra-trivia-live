@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { DataGateway } from '../../../core/data/data-gateway';
 import { MockDataGateway } from '../../../core/data/mock-data-gateway';
-import { AUTH_MESSAGES, Home } from './home.component';
+import { AUTH_MESSAGES, GOOGLE_MESSAGES, Home } from './home.component';
 
 describe('Home screen', () => {
   async function submit(email: string, password: string, signup = false) {
@@ -40,6 +40,21 @@ describe('Home screen', () => {
   it('shows a Hebrew error for a duplicate email on sign-up', async () => {
     const el = await submit('dana@example.com', 'sandwich-42', true);
     expect(el.querySelector('.autherror')?.textContent).toContain(AUTH_MESSAGES['duplicate-email']);
+  });
+
+  it('explains why Google sent the organizer back', async () => {
+    const queryParamMap = convertToParamMap({ authError: 'google-cancelled' });
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: DataGateway, useClass: MockDataGateway },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap } } },
+      ],
+    });
+    const fixture = TestBed.createComponent(Home);
+    await fixture.whenStable();
+    const error = (fixture.nativeElement as HTMLElement).querySelector('.autherror');
+    expect(error?.textContent).toContain(GOOGLE_MESSAGES['google-cancelled']);
   });
 
   it('signs in with Google and moves to the organizer area, keeping one primary button', async () => {

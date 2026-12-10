@@ -1,6 +1,7 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 import type { AppConfig } from './config/env';
 import { DatabaseModule } from './core/database/database.module';
+import { AuthModule } from './features/auth/auth.module';
 import { HealthModule } from './features/health/health.module';
 
 @Module({})
@@ -8,7 +9,7 @@ export class AppModule {
   static forRoot(config: AppConfig): DynamicModule {
     return {
       module: AppModule,
-      imports: [DatabaseModule.forRoot(config.databaseUrl), HealthModule],
+      imports: [DatabaseModule.forRoot(config.databaseUrl), HealthModule, AuthModule.forRoot(config.google)],
     };
   }
 }

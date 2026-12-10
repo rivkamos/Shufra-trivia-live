@@ -68,7 +68,12 @@ export class MockDataGateway extends DataGateway {
 
   /** MOCK ONLY: no OAuth, no consent screen, no token check. Phase B replaces it. */
   async loginWithGoogle(): Promise<AuthResult> {
-    const key = accountKey(this.googleEmail);
+    return this.signInVerified(this.googleEmail);
+  }
+
+  /** Signs in an address something else has verified, creating its account on first use. */
+  protected signInVerified(email: string): AuthResult {
+    const key = accountKey(email);
     if (!this.accounts.has(key)) this.accounts.set(key, {});
     return this.startSession(key);
   }

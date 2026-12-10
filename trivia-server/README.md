@@ -22,6 +22,29 @@ curl http://localhost:3000/health
 Configuration comes from environment variables only (`.env` is loaded by the npm scripts):
 `DATABASE_URL` (required) and `PORT` (default 3000).
 
+## Google sign-in
+
+OAuth 2.0 authorization code flow with PKCE, `state` and `nonce`.
+
+| Route | Does |
+| --- | --- |
+| `GET /auth/google` | Redirects to Google's consent screen |
+| `GET /auth/google/callback` | Verifies the answer, opens a session, redirects to `/organizer` or `/?authError=...` |
+| `GET /auth/me` | `{ "email" }` of the session, or 401 |
+| `POST /auth/logout` | Ends the session |
+
+Setup:
+
+1. [Google Cloud Console](https://console.cloud.google.com/apis/credentials): configure the OAuth
+   consent screen (scopes `openid`, `email`), then create an OAuth client ID of type "Web application".
+2. Register the redirect URI `http://localhost:4200/api/auth/google/callback`.
+3. Put the client ID, secret and redirect URI in `.env`, run `npm run migrate` and `npm start`, then
+   `npm start` in `trivia-game/` (it proxies `/api` here).
+
+The session is a random value in an HttpOnly, SameSite=Lax cookie (Secure when the redirect URI is
+https); the database holds only its hash. A Google sign-in joins an existing account with the same
+address only if that account's address is verified.
+
 ## Scripts
 
 | Script | Does |

@@ -2,17 +2,17 @@
 
 This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.3.0.
 
-## Google login is mocked (phase A)
+## Google login
 
-The "התחברות עם Google" button does **not** talk to Google. There is no OAuth, consent screen or token check: `MockDataGateway.loginWithGoogle()` signs in one fixed demo identity (`demo.organizer@gmail.com`). It must be replaced by real OAuth in phase B, behind the same `DataGateway.loginWithGoogle()` method (`src/app/core/data/data-gateway.ts`).
+"התחברות עם Google" is real OAuth 2.0, handled by `trivia-server` (setup in its README):
+`GoogleAuthDataGateway` sends the browser to `/api/auth/google`, and `proxy.conf.json` forwards `/api`
+to the server on port 3000. Without the server running, the button does not work.
 
-One email is one organizer account. A Google sign-in reaches an existing email/password account with the same address; an account created through Google has no password, and email sign-up with its address is refused.
+Everything else is still the in-memory mock (until the server tickets), so email/password accounts and
+game data live only in the page and vanish on reload. A Google session survives a reload.
 
-Phase B must also decide:
-
-- Linking: join accounts only when both sides have verified the email. The mock does not verify email at sign-up, so someone could register another person's address first and keep a password on the account its owner later reaches through Google.
-- How a Google-only organizer can add a password (for example a reset-password email).
-- Failures: the user cancelling or Google refusing needs its own `AuthError` and Hebrew message.
+Still open for the email/password server ticket: mark an address verified (until then Google will not
+join such an account), and let a Google-only organizer add a password.
 
 ## Development server
 

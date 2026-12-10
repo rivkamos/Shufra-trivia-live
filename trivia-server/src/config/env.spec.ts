@@ -15,6 +15,16 @@ describe('loadConfig', () => {
     expect(() => loadConfig({})).toThrow('DATABASE_URL');
   });
 
+  it('reads the Google OAuth settings only as a complete set', () => {
+    const google = {
+      GOOGLE_CLIENT_ID: 'id',
+      GOOGLE_CLIENT_SECRET: 'secret',
+      GOOGLE_REDIRECT_URI: 'http://localhost:4200/api/auth/google/callback',
+    };
+    expect(loadConfig({ DATABASE_URL, ...google }).google?.clientId).toBe('id');
+    expect(() => loadConfig({ DATABASE_URL, GOOGLE_CLIENT_ID: 'id' })).toThrow('GOOGLE_');
+  });
+
   it.each(['abc', '-1', '70000', '1.5'])('refuses the port %s', (PORT) => {
     expect(() => loadConfig({ DATABASE_URL, PORT })).toThrow('PORT');
   });

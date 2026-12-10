@@ -26,8 +26,8 @@ export abstract class DataGateway {
   abstract login(email: string, password: string): Promise<AuthResult>;
   /**
    * Signs in with Google. One email is one organizer account, so this reaches an existing account
-   * with that email, or creates one. MOCKED in phase A (no OAuth); phase B replaces it with real
-   * Google OAuth.
+   * with that email, or creates one. The real implementation leaves the page for Google and so
+   * never resolves; the signed-in organizer is then found by currentOrganizer().
    */
   abstract loginWithGoogle(): Promise<AuthResult>;
   abstract logout(): Promise<void>;
