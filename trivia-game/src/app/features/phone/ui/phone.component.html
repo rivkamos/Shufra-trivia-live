@@ -55,6 +55,7 @@
           }
         </div>
         <p class="center">התשובה הנכונה: <b class="lime">{{ s.correctIndex! + 1 }}</b></p>
+        <p class="formerror" role="alert">{{ answerError() }}</p>
       }
       @case ('question') {
         <div class="center"><app-countdown [endsAt]="s.endsAt" /></div>
@@ -64,7 +65,7 @@
         }
         <div class="optlist">
           @for (opt of s.question?.options; track $index) {
-            <button class="ans" [class.picked]="chosen() === $index + 1" [disabled]="chosen() !== undefined" (click)="answer($index + 1)">
+            <button class="ans" [class.picked]="chosen() === $index + 1" [disabled]="chosen() !== undefined || !!answerError()" (click)="answer($index + 1)">
               <i>{{ $index + 1 }}</i>{{ opt }}
             </button>
           }
@@ -72,6 +73,7 @@
         @if (chosen() !== undefined) {
           <p class="center lime">התשובה נקלטה ✓</p>
         }
+        <p class="formerror" role="alert">{{ answerError() }}</p>
       }
       @case ('board') {
         @let me = myRow(s);

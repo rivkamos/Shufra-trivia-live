@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  HostListener,
   OnDestroy,
   computed,
   inject,
@@ -10,6 +11,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ANSWER_CHANNEL } from '../../../core/tokens';
 import { DataGateway } from '../../../core/data/data-gateway';
 import { GameCore } from '../../../core/domain/game-core';
+import { maskPhones } from '../../../core/domain/phone-mask';
 import { Participant, PublicState, Question, RosterRow } from '../../../core/domain/model';
 import { Countdown } from '../../../shared/ui/countdown/countdown.component';
 import { Leaderboard } from '../../../shared/ui/leaderboard/leaderboard.component';
@@ -20,6 +22,7 @@ import { LiveEditor } from './live-editor.component';
 const BOARD_ROWS = 10;
 const UNKNOWN_ROWS = 10;
 const ASSIGN_BUTTONS = 12;
+const LEAVE_MESSAGE = 'המשחק באמצע. אם תצאו מהמסך הוא יימחק ולא יהיה אפשר לחזור אליו. לצאת?';
 
 @Component({
   selector: 'app-host',
@@ -46,6 +49,11 @@ export class Host implements OnDestroy {
   protected readonly assignButtons = ASSIGN_BUTTONS;
   /** The host asked to see every waiting caller, not only the first few. */
   protected readonly allUnknown = signal(false);
+  /** Every number on the projector goes through this: nobody in the hall should read them. */
+  protected readonly mask = computed(() => {
+    const s = this.state();
+    return maskPhones([...(s?.roster.map((p) => p.phone) ?? []), ...(s?.unknownCallers ?? [])]);
+  });
   /** Roster entries not on the line yet: the one-click assignment targets for an unknown caller. */
   private readonly unmatched = computed(() => this.state()?.roster.filter((p) => !p.joined) ?? []);
   /** Names held by several roster entries: the name alone does not say which one is meant. */
@@ -141,6 +149,23 @@ export class Host implements OnDestroy {
 
   protected next(): void {
     this.core?.nextQuestion();
+  }
+
+  /** Asked by the route guard. The game lives only in this screen, so leaving discards it. */
+  mayLeave(): boolean {
+    return !this.gameAtRisk() || window.confirm(LEAVE_MESSAGE);
+  }
+
+  /** Closing or reloading the tab: the browser shows its own confirmation. */
+  @HostListener('window:beforeunload', ['$event'])
+  protected beforeUnload(event: Event): void {
+    if (this.gameAtRisk()) event.preventDefault();
+  }
+
+  private gameAtRisk(): boolean {
+    const s = this.state();
+    if (!s || s.phase === 'finished') return false;
+    return s.phase !== 'lobby' || s.joined.length > 0;
   }
 
   ngOnDestroy(): void {

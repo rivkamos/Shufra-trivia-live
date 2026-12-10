@@ -332,7 +332,7 @@ export class GameCore {
       this.players.set(id, entry?.name ?? name);
       this.publish();
     } else if (message.type === 'answer') {
-      if (message.phone !== undefined) return this.answerByPhone(message.phone, message.option);
+      if (message.phone !== undefined) return this.answerByPhone(message.phone, message.option, message.ref);
       this.recordAnswer(this.idForName(message.name), message.option);
     }
   }
@@ -498,7 +498,7 @@ export class GameCore {
   }
 
   /** A keypress from a caller identified by phone: resolved to its player id, then handled like any answer. */
-  private answerByPhone(raw: string, option: number): void {
+  private answerByPhone(raw: string, option: number, ref?: string): void {
     const phone = normalizePhone(String(raw));
     if (phone && this.ignoredPhones.has(phone)) return;
     const id = this.playerForPhone(phone)?.id;
@@ -511,6 +511,7 @@ export class GameCore {
       type: 'answer-rejected',
       phone: phone ?? String(raw),
       reason: reason ?? 'not-on-line',
+      ...(typeof ref === 'string' ? { ref } : {}),
     });
   }
 

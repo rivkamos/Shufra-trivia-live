@@ -128,6 +128,62 @@ describe('Phone screen: joining by phone number', () => {
     expect(el.querySelector<HTMLButtonElement>('button.ans')!.disabled).toBe(false);
   });
 
+  it('says an answer was not counted when the host already has one from this number', async () => {
+    const { el, fixture, type, submit, roomCode, core, hostEnd } = await open();
+    await type('input[name=room]', roomCode);
+    await type('input[name=phone]', '050-123-4567');
+    await submit();
+    core.start();
+    // The keypad answered first (as the host saw it, before this tab was reloaded).
+    TestBed.inject(ANSWER_CHANNEL).send({ type: 'answer', phone: '050-1234567', option: 1 });
+    fixture.detectChanges();
+    el.querySelectorAll<HTMLButtonElement>('button.ans')[1].click();
+    fixture.detectChanges();
+    expect(el.textContent).not.toContain('התשובה נקלטה ✓');
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('כבר נקלטה תשובה');
+    expect(el.querySelector('.ans.picked')).toBeNull();
+    expect(el.querySelector<HTMLButtonElement>('button.ans')!.disabled).toBe(true);
+
+    // The next question starts clean.
+    hostEnd.send({ type: 'state', state: { ...core.state(), questionIndex: 1 } });
+    fixture.detectChanges();
+    expect(el.querySelector('[role=alert]')?.textContent?.trim()).toBe('');
+    expect(el.querySelector<HTMLButtonElement>('button.ans')!.disabled).toBe(false);
+  });
+
+  it('keeps a counted answer marked when another press from the same number is refused', async () => {
+    const { el, fixture, type, submit, roomCode, core } = await open();
+    await type('input[name=room]', roomCode);
+    await type('input[name=phone]', '050-123-4567');
+    await submit();
+    core.start();
+    fixture.detectChanges();
+    el.querySelectorAll<HTMLButtonElement>('button.ans')[1].click();
+    TestBed.inject(ANSWER_CHANNEL).send({ type: 'answer', phone: '050-1234567', option: 1 });
+    fixture.detectChanges();
+    expect(el.textContent).toContain('התשובה נקלטה ✓');
+    expect(el.querySelector('.ans.picked')).not.toBeNull();
+    expect(el.querySelector('[role=alert]')?.textContent?.trim()).toBe('');
+  });
+
+  it('unlocks the options when the host starts the game over', async () => {
+    const { el, fixture, type, submit, roomCode, core, hostEnd } = await open();
+    await type('input[name=room]', roomCode);
+    await type('input[name=phone]', '050-123-4567');
+    await submit();
+    core.start();
+    TestBed.inject(ANSWER_CHANNEL).send({ type: 'answer', phone: '050-1234567', option: 1 });
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('button.ans')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLButtonElement>('button.ans')!.disabled).toBe(true);
+
+    hostEnd.send({ type: 'state', state: { ...core.state(), phase: 'lobby' } });
+    hostEnd.send({ type: 'state', state: core.state() });
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLButtonElement>('button.ans')!.disabled).toBe(false);
+  });
+
   it('shows the question image during a video preview', async () => {
     const pixel = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
     const { el, fixture, type, submit, roomCode, core, hostEnd } = await open();

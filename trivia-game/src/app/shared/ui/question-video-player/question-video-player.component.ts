@@ -10,6 +10,27 @@ import { buildEmbedUrl, parseVideoLink } from '../../../core/domain/question-vid
 @Component({
   selector: 'app-question-video-player',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: `
+    .qvideo {
+      display: block;
+      margin: 0 auto 24px;
+      width: min(100%, calc(34vh * 16 / 9));
+      aspect-ratio: 16 / 9;
+      border: 2px solid #ffffff1a;
+      border-radius: 18px;
+      background: #000;
+    }
+    @media (prefers-contrast: more) {
+      .qvideo {
+        border-color: #ffffffaa;
+      }
+    }
+    @media (forced-colors: active) {
+      .qvideo {
+        border: 2px solid CanvasText;
+      }
+    }
+  `,
   template: `
     @if (src(); as url) {
       <iframe

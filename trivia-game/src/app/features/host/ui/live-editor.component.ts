@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { DataGateway } from '../../../core/data/data-gateway';
 import { DEFAULT_QUESTION_SECONDS } from '../../../core/domain/game-core';
+import { maskPhones } from '../../../core/domain/phone-mask';
 import { normalizePhone, toDisplayPhone } from '../../../core/domain/phone-number';
 import {
   MAX_ANSWERS,
@@ -98,7 +99,13 @@ export class LiveEditor implements OnInit {
   protected readonly confirmingPhone = signal<string | undefined>(undefined);
   protected readonly rosterError = signal('');
 
-  protected readonly display = toDisplayPhone;
+  /** The list is on the projector, so it is masked the same way as on the game screen. */
+  protected readonly mask = computed(() =>
+    maskPhones([
+      ...(this.game()?.participants.map((p) => p.phone) ?? []),
+      ...this.state().unknownCallers,
+    ]),
+  );
   protected readonly minSeconds = MIN_QUESTION_SECONDS;
   protected readonly maxSeconds = MAX_QUESTION_SECONDS;
 
@@ -201,7 +208,7 @@ export class LiveEditor implements OnInit {
     this.confirmingPhone.set(undefined);
     this.rosterError.set('');
     this.name.set(person.name);
-    this.phone.set(this.display(person.phone));
+    this.phone.set(toDisplayPhone(person.phone));
   }
 
   protected resetPersonForm(): void {
