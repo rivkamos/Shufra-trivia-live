@@ -160,6 +160,17 @@ button.ans:disabled:not(.picked) { opacity: 0.5; }
 @keyframes winpop { from { transform: scale(.9); opacity: 0; } }
 .phone .big.final { font-size: 96px; text-shadow: 0 0 50px #c8ff3d55; }
 
+/* Live editing (host): the panel sits beside the game, never over it. */
+.hostlayout.editing { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; padding-inline-end: 16px; align-items: start; }
+.hostlayout.editing > main { width: 100%; min-width: 0; }
+.editpanel { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+.edittoggle { background: transparent; border: 2px solid var(--text); border-radius: 99px; padding: 6px 16px; font-weight: 700; font-size: 14px; }
+.edittoggle[aria-expanded='true'] { border-color: var(--lime); color: var(--lime); }
+@media (max-width: 800px) {
+  .hostlayout.editing { grid-template-columns: 1fr; padding-inline-end: 0; }
+  .editpanel { position: static; max-height: none; }
+}
+
 /* Shared form error (builder and organizer forms) */
 .formerror { min-height: 1.5em; color: #ff8a8a; font-weight: 700; text-align: center; }
 @media (prefers-contrast: more) {

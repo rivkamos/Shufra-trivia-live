@@ -26,6 +26,8 @@ export class Phone implements OnDestroy {
       // A new question unlocks the answer buttons.
       if (m.state.questionIndex !== this.state()?.questionIndex) this.chosen.set(undefined);
       this.state.set(m.state);
+      // Remember who we are: the host may rename us, and the typed name would then find nothing.
+      this.browserId ??= this.caller() ? undefined : this.myRow(m.state)?.id;
     } else if (m.type === 'joined' && m.phone === this.typedPhoneKey()) {
       // The host identified us from its roster: the name shown is the roster's, not typed.
       this.pending.set(false);
@@ -51,6 +53,9 @@ export class Phone implements OnDestroy {
   /** Set when joined by phone: we are then identified by it, since names may repeat. */
   private readonly caller = signal<{ phone: string; playerId: string } | undefined>(undefined);
 
+  /** Our player id when joined by typed name, once the host's board first showed it. */
+  private browserId?: string;
+
   protected join(): void {
     if (!this.roomCode().trim()) return;
     this.error.set('');
@@ -62,9 +67,10 @@ export class Phone implements OnDestroy {
     }
     const name = this.name().trim();
     if (!name) return;
-    this.channel.send({ type: 'join', roomCode: this.roomCode(), name });
     this.caller.set(undefined);
+    this.browserId = undefined;
     this.joinedAs.set(name);
+    this.channel.send({ type: 'join', roomCode: this.roomCode(), name });
   }
 
   protected setMode(mode: 'phone' | 'name'): void {
@@ -78,21 +84,35 @@ export class Phone implements OnDestroy {
   }
 
   protected answer(option: number): void {
-    const name = this.joinedAs();
-    if (!name || this.chosen() !== undefined) return;
+    const typed = this.joinedAs();
+    if (!typed || this.chosen() !== undefined) return;
     this.chosen.set(option);
     const phone = this.caller()?.phone;
-    this.channel.send(phone ? { type: 'answer', phone, option } : { type: 'answer', name, option });
+    this.channel.send(
+      phone
+        ? { type: 'answer', phone, option }
+        : { type: 'answer', name: this.answeringName(typed), option },
+    );
+  }
+
+  /** After a rename the old name may belong to someone else, so answer under the current one. */
+  private answeringName(typed: string): string {
+    const s = this.state();
+    const row = s && this.myRow(s);
+    return row && this.playerIdFor(s, row.name) === row.id ? row.name : typed;
   }
 
   protected myRow(s: PublicState) {
-    const id = this.caller()?.playerId ?? this.typedPlayerId(s);
+    const id = this.caller()?.playerId ?? this.browserId ?? this.typedPlayerId(s);
     return s.leaderboard.find((r) => r.id === id);
   }
 
   private typedPlayerId(s: PublicState): string | undefined {
     const name = this.joinedAs();
-    if (!name) return undefined;
+    return name ? this.playerIdFor(s, name) : undefined;
+  }
+
+  private playerIdFor(s: PublicState, name: string): string {
     const entryIds = s.roster.filter((p) => p.name === name).map((p) => p.playerId);
     return playerIdForName(name, entryIds, s.leaderboard);
   }

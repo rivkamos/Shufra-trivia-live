@@ -1,0 +1,117 @@
+<div class="head">
+  <h2>עריכה חיה</h2>
+  <button type="button" class="livebtn" data-close-editor (click)="closed.emit()">סגירה</button>
+</div>
+<p class="muted">שימו לב: הלוח נראה גם על המקרן. שאלה שכבר הוצגה לא משתנה.</p>
+
+@if (game(); as g) {
+  <section aria-labelledby="live-questions">
+    <h3 id="live-questions">שאלות</h3>
+    <ol>
+      @for (q of g.questions; track q.id) {
+        <li data-question-row>
+          <b>{{ q.text }}</b>
+          @if (isShown(q.id)) {
+            <span class="muted"> · הוצגה, נעולה</span>
+          } @else if (confirmingQuestion() === q.id) {
+            <span class="actions" role="alert">
+              <span>למחוק את השאלה?</span>
+              <button type="button" class="livebtn danger" data-confirm-question (click)="deleteQuestion(q.id!)">כן, למחוק</button>
+              <button type="button" class="livebtn" (click)="confirmingQuestion.set(undefined)">ביטול</button>
+            </span>
+          } @else {
+            <span class="actions">
+              <button type="button" class="livebtn" data-up [disabled]="$first || isShown(g.questions[$index - 1].id)"
+                      [attr.aria-label]="'הזזת שאלה ' + ($index + 1) + ' למעלה'" (click)="moveQuestion(q.id!, 'up')">▲</button>
+              <button type="button" class="livebtn" data-down [disabled]="$last"
+                      [attr.aria-label]="'הזזת שאלה ' + ($index + 1) + ' למטה'" (click)="moveQuestion(q.id!, 'down')">▼</button>
+              <button type="button" class="livebtn" data-edit-question (click)="editQuestion(q)">עריכה</button>
+              <button type="button" class="livebtn" data-delete-question [disabled]="g.questions.length === 1"
+                      (click)="confirmingQuestion.set(q.id)">מחיקה</button>
+            </span>
+          }
+        </li>
+      }
+    </ol>
+    <p class="formerror" role="alert">{{ questionError() }}</p>
+    @if (!formOpen()) {
+      <button type="button" class="livebtn" data-new-question (click)="newQuestion()">שאלה חדשה</button>
+    } @else {
+      <form class="joinform" data-question-form (submit)="$event.preventDefault(); saveQuestion()">
+        <label>נוסח השאלה
+          <input name="text" [value]="text()" (input)="text.set(inputValue($event))" />
+        </label>
+        <fieldset>
+          <legend class="muted">תשובות (2 עד 4), מסמנים את הנכונה</legend>
+          @for (a of answers(); track $index) {
+            <div class="answerrow">
+              <input type="checkbox" [attr.aria-label]="'תשובה ' + ($index + 1) + ' נכונה'"
+                     [checked]="a.correct" (change)="setAnswer($index, { correct: checkedOf($event) })" />
+              <input [name]="'answer' + $index" [attr.aria-label]="'תשובה ' + ($index + 1)" [placeholder]="'תשובה ' + ($index + 1)"
+                     [value]="a.text" (input)="setAnswer($index, { text: inputValue($event) })" />
+            </div>
+          }
+        </fieldset>
+        <label>טיימר (שניות)
+          <input name="seconds" type="number" dir="ltr" [min]="minSeconds" [max]="maxSeconds"
+                 [value]="seconds()" (input)="seconds.set(+inputValue($event))" />
+        </label>
+        <label>קישור לסרטון (לא חובה)
+          <input name="video" dir="ltr" autocomplete="off" [value]="videoUrl()" (input)="videoUrl.set(inputValue($event))" />
+        </label>
+        @if (imageUrl()) {
+          <button type="button" class="livebtn danger" (click)="imageUrl.set(undefined)">הסרת התמונה</button>
+        }
+        @if (editingShown()) {
+          <p class="formerror" role="status">השאלה כבר הוצגה, אי אפשר לשנות אותה.</p>
+        }
+        <button type="submit" class="livebtn" [disabled]="editingShown()">{{ editingId() === undefined ? 'הוספת שאלה' : 'שמירת שינויים' }}</button>
+        <button type="button" class="livebtn" (click)="resetQuestionForm()">ביטול</button>
+      </form>
+    }
+  </section>
+
+  <section aria-labelledby="live-people">
+    <h3 id="live-people">משתתפים</h3>
+    <ul>
+      @for (p of g.participants; track p.phone) {
+        <li data-person-row>
+          <span><b>{{ p.name }}</b> <span class="muted" dir="ltr">{{ display(p.phone) }}</span></span>
+          @if (confirmingPhone() === p.phone) {
+            <span class="actions" role="alert">
+              @if (scoreOf(p.phone) > 0) {
+                <span>ל{{ p.name }} יש {{ scoreOf(p.phone) }} נקודות. למחוק ולהסיר מהלוח?</span>
+              } @else {
+                <span>למחוק את {{ p.name }}?</span>
+              }
+              <button type="button" class="livebtn danger" data-confirm-person (click)="removePerson(p.phone)">כן, למחוק</button>
+              <button type="button" class="livebtn" (click)="confirmingPhone.set(undefined)">ביטול</button>
+            </span>
+          } @else {
+            <span class="actions">
+              <button type="button" class="livebtn" data-edit-person [attr.aria-label]="'עריכת ' + p.name" (click)="editPerson(p)">עריכה</button>
+              <button type="button" class="livebtn" data-delete-person [attr.aria-label]="'מחיקת ' + p.name" (click)="confirmingPhone.set(p.phone)">מחיקה</button>
+            </span>
+          }
+        </li>
+      } @empty {
+        <li class="muted">עוד אין משתתפים.</li>
+      }
+    </ul>
+    <form class="joinform" data-person-form (submit)="$event.preventDefault(); savePerson()">
+      <label>שם
+        <input name="pname" autocomplete="off" [value]="name()" (input)="name.set(inputValue($event))" />
+      </label>
+      <label>טלפון
+        <input name="pphone" type="tel" dir="ltr" autocomplete="off" [value]="phone()" (input)="phone.set(inputValue($event))" />
+      </label>
+      <p class="formerror" role="alert">{{ rosterError() }}</p>
+      <button type="submit" class="livebtn">{{ editingPhone() === undefined ? 'הוספת משתתף' : 'שמירת משתתף' }}</button>
+      @if (editingPhone() !== undefined) {
+        <button type="button" class="livebtn" (click)="resetPersonForm()">ביטול עריכה</button>
+      }
+    </form>
+  </section>
+} @else {
+  <p class="muted">טוען…</p>
+}

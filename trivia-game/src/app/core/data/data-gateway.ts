@@ -112,4 +112,12 @@ export abstract class DataGateway {
    * All or nothing: an id that is not in the organizer's bank imports none.
    */
   abstract importFromBank(gameId: string, bankIds: string[]): Promise<BankImportResult>;
+  /** Replaces the roster entry holding `phone`, with the same checks; its own phone is no duplicate. */
+  abstract updateGameParticipant(
+    gameId: string,
+    phone: string,
+    input: ParticipantInput,
+  ): Promise<GameRosterResult>;
+  /** Takes the entry holding `phone` off the game's roster. Saved lists are not touched. */
+  abstract removeGameParticipant(gameId: string, phone: string): Promise<GameRosterResult>;
 }

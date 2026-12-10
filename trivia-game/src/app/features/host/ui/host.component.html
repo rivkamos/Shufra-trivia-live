@@ -4,8 +4,12 @@
     <span class="pill">{{ s.title }}</span>
     <span class="pill roompill">קוד חדר <b dir="ltr">{{ s.roomCode }}</b></span>
     <a class="pill consolelink" routerLink="/console" [queryParams]="{ room: s.roomCode }" target="_blank">קונסולת סימולציה</a>
+    @if (gameId && s.phase !== 'finished') {
+      <button type="button" class="edittoggle" data-live-edit [attr.aria-expanded]="editing()" (click)="editing.set(!editing())">עריכה חיה</button>
+    }
   </header>
 
+  <div class="hostlayout" [class.editing]="editing() && gameId && s.phase !== 'finished'">
   <main class="wrap">
     <!-- Outside the switch so one player lives through preview and question: a playing video is not restarted. -->
     @if (s.phase === 'preview' || s.phase === 'question') {
@@ -141,6 +145,14 @@
       </section>
     }
   </main>
+  @if (editing() && gameId && s.phase !== 'finished') {
+    <aside class="editpanel" aria-label="עריכה חיה">
+      <app-live-editor [gameId]="gameId" [state]="s" [shownIds]="shownIds()" (closed)="editing.set(false)"
+                       (questionsChanged)="questionsChanged($event)" (participantAdded)="participantAdded($event)"
+                       (participantUpdated)="participantUpdated($event)" (participantRemoved)="participantRemoved($event)" />
+    </aside>
+  }
+  </div>
 } @else if (unavailable()) {
   <main class="wrap center">
     <h1 class="boardtitle">אין עדיין <span class="lime">שאלות במשחק</span></h1>

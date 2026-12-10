@@ -44,7 +44,13 @@ describe('organizer games through the data gateway', () => {
     });
     expect(result.ok).toBe(true);
     expect((await gateway.listGames())[0].questions).toEqual([
-      { text: 'מהי בירת צרפת?', options: ['פריז', 'ליון'], correctIndex: 0, seconds: 15 },
+      {
+        id: expect.any(String),
+        text: 'מהי בירת צרפת?',
+        options: ['פריז', 'ליון'],
+        correctIndex: 0,
+        seconds: 15,
+      },
     ]);
   });
 
@@ -108,5 +114,41 @@ describe('organizer games through the data gateway', () => {
     expect(
       await gateway.addQuestion(created.game.id, { text: 'ש?', answers, seconds: 15 }),
     ).toEqual({ ok: false, error: 'not-found' });
+  });
+});
+
+describe('changing a game roster through the data gateway', () => {
+  async function withRoster() {
+    const gateway = new MockDataGateway();
+    await gateway.signUp('dana@example.com', 'sandwich-42');
+    const created = await gateway.createGame({ title: 'ערב', gameNumber: '03-555-0199' });
+    if (!created.ok) throw new Error('setup');
+    const { id } = created.game;
+    await gateway.addGameParticipant(id, { name: 'דנה', phone: '050-1111111' });
+    await gateway.addGameParticipant(id, { name: 'יוסי', phone: '052-2222222' });
+    return { gateway, id };
+  }
+
+  it('updates an entry, refusing a phone another entry holds', async () => {
+    const { gateway, id } = await withRoster();
+    expect(
+      await gateway.updateGameParticipant(id, '050-1111111', { name: 'דנה', phone: '0522222222' }),
+    ).toEqual({ ok: false, error: 'duplicate-phone' });
+    const result = await gateway.updateGameParticipant(id, '050-1111111', {
+      name: 'דנה כהן',
+      phone: '050-1111111',
+    });
+    expect(result.ok && result.game.participants[0].name).toBe('דנה כהן');
+  });
+
+  it('removes an entry, and refuses for another organizer', async () => {
+    const { gateway, id } = await withRoster();
+    const result = await gateway.removeGameParticipant(id, '+972501111111');
+    expect(result.ok && result.game.participants.map((p) => p.name)).toEqual(['יוסי']);
+    await gateway.signUp('other@example.com', 'sandwich-42');
+    expect(await gateway.removeGameParticipant(id, '052-2222222')).toEqual({
+      ok: false,
+      error: 'not-found',
+    });
   });
 });

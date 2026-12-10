@@ -5,6 +5,8 @@ export interface Participant {
 }
 
 export interface Question {
+  /** Stable within a stored game, so live edits can tell played questions from upcoming ones. */
+  id?: string;
   text: string;
   /** 2–4 options. Option i is dialed/pressed as key i+1. */
   options: string[];
