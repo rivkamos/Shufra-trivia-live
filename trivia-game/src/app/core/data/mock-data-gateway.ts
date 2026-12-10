@@ -25,31 +25,49 @@ import { DataGateway } from './data-gateway';
  * bcrypt/argon2, TLS and a server-side session.
  */
 export class MockDataGateway extends DataGateway {
-  private readonly accounts = new Map<string, { salt: string; hash: string }>();
+  /** Keyed by normalized email. An account created through Google has no password. */
+  private readonly accounts = new Map<string, { password?: { salt: string; hash: string } }>();
   private session?: Organizer;
   private readonly games: (OrganizerGame & { owner: string })[] = [];
   private readonly lists: (ParticipantList & { owner: string })[] = [];
 
+  /** `googleEmail` is the identity the mocked Google sign-in always returns. */
+  constructor(private readonly googleEmail = 'demo.organizer@gmail.com') {
+    super();
+  }
+
   async signUp(email: string, password: string): Promise<AuthResult> {
-    const key = email.trim().toLowerCase();
+    const key = accountKey(email);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(key) || password.length < MIN_PASSWORD_LENGTH) {
       return { ok: false, error: 'invalid-input' };
     }
-    if (this.accounts.has(key)) return { ok: false, error: 'duplicate-email' };
     const salt = crypto.randomUUID();
-    this.accounts.set(key, { salt, hash: await digest(salt, password) });
-    this.session = { email: key };
-    return { ok: true, organizer: this.session };
+    const hash = await digest(salt, password);
+    // Checked after the await, so nothing can create the account between the check and the write.
+    if (this.accounts.has(key)) return { ok: false, error: 'duplicate-email' };
+    this.accounts.set(key, { password: { salt, hash } });
+    return this.startSession(key);
   }
 
   async login(email: string, password: string): Promise<AuthResult> {
-    const key = email.trim().toLowerCase();
-    const account = this.accounts.get(key);
-    if (!account || account.hash !== (await digest(account.salt, password))) {
+    const key = accountKey(email);
+    const stored = this.accounts.get(key)?.password;
+    if (!stored || stored.hash !== (await digest(stored.salt, password))) {
       // Same error for unknown email and wrong password: don't reveal which emails exist.
       return { ok: false, error: 'invalid-credentials' };
     }
-    this.session = { email: key };
+    return this.startSession(key);
+  }
+
+  /** MOCK ONLY: no OAuth, no consent screen, no token check. Phase B replaces it. */
+  async loginWithGoogle(): Promise<AuthResult> {
+    const key = accountKey(this.googleEmail);
+    if (!this.accounts.has(key)) this.accounts.set(key, {});
+    return this.startSession(key);
+  }
+
+  private startSession(email: string): AuthResult {
+    this.session = { email };
     return { ok: true, organizer: this.session };
   }
 
@@ -290,6 +308,11 @@ export class MockDataGateway extends DataGateway {
 
 /** Digits with optional leading +, spaces, dashes and parentheses; 7-15 digits. */
 const PHONE_PATTERN = /^\+?(?=(?:\D*\d){7,15}\D*$)[\d\s\-()]+$/;
+
+/** One email is one account, however it was typed. */
+function accountKey(email: string): string {
+  return email.trim().toLowerCase();
+}
 
 /** A copy without the owner, so callers cannot mutate stored state. */
 function toPublic(game: OrganizerGame & { owner: string }): OrganizerGame {

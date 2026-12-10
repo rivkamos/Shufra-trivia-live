@@ -2,7 +2,13 @@
 .formtitle { font-size: 28px; margin-bottom: 18px; }
 .authform { max-width: 360px; margin: 0 auto 24px; text-align: start; justify-items: stretch; }
 .authform .glowbtn { justify-self: center; margin-top: 8px; }
-.glowbtn:disabled { opacity: 0.6; cursor: progress; }
+.glowbtn:disabled, .googlebtn:disabled { opacity: 0.6; cursor: progress; }
+.googlebtn {
+  display: block; width: 100%; max-width: 360px; margin: 0 auto 16px; padding: 12px; border-radius: 99px;
+  background: transparent; border: 2px solid var(--text); font: 700 18px var(--font-display); transition: transform 0.1s;
+}
+.googlebtn:hover { border-color: var(--lime); }
+.googlebtn:active { transform: scale(0.97); }
 .autherror { min-height: 1.5em; color: #ff8a8a; font-weight: 700; text-align: center; }
 .linkbtn { background: none; border: 0; color: var(--lime); text-decoration: underline; font-size: 16px; padding: 8px; }
 @media (prefers-contrast: more) {
