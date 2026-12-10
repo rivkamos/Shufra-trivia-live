@@ -151,6 +151,22 @@ describe('Google sign-in (real Postgres, fake Google)', () => {
     expect(await accounts('noa@gmail.com')).toHaveLength(1);
   });
 
+  // No route verifies a password account's address yet, so the rows are written directly.
+  it.each([
+    ['joins a verified Gmail account', 'ruth@gmail.com', '/organizer'],
+    ['does not join a third-party address', 'tali@example.com', '/?authError=google-email-taken'],
+  ])('%s', async (_name, email, location) => {
+    await server.app
+      .get<{ query(sql: string, params: unknown[]): Promise<unknown[]> }>(DATABASE, {
+        strict: false,
+      })
+      .query('INSERT INTO organizers (email, email_verified) VALUES ($1, true)', [email]);
+    google.claims = { email, sub: `sub-${email}` };
+
+    expect((await signIn()).location).toBe(location);
+    expect(await accounts(email)).toHaveLength(1);
+  });
+
   it.each<[string, Record<string, string>, Record<string, unknown>, string]>([
     ['a forged state', { state: 'forged' }, {}, 'google-failed'],
     ['a cancelled consent', { error: 'access_denied' }, {}, 'google-cancelled'],

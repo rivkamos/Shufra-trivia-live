@@ -2,18 +2,6 @@
 
 This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.3.0.
 
-## Google login is mocked (phase A)
-
-The "התחברות עם Google" button does **not** talk to Google. There is no OAuth, consent screen or token check: `MockDataGateway.loginWithGoogle()` signs in one fixed demo identity (`demo.organizer@gmail.com`). It must be replaced by real OAuth in phase B, behind the same `DataGateway.loginWithGoogle()` method (`src/app/core/data/data-gateway.ts`).
-
-One email is one organizer account. A Google sign-in reaches an existing email/password account with the same address; an account created through Google has no password, and email sign-up with its address is refused.
-
-Phase B must also decide:
-
-- Linking: join accounts only when both sides have verified the email. The mock does not verify email at sign-up, so someone could register another person's address first and keep a password on the account its owner later reaches through Google.
-- How a Google-only organizer can add a password (for example a reset-password email).
-- Failures: the user cancelling or Google refusing needs its own `AuthError` and Hebrew message.
-
 ## Development server
 
 To start a local development server, run:
@@ -40,8 +28,8 @@ served from the same origin as the API.
 The proxy forwards each client's address (`"xfwd": true`). Set `TRUST_PROXY=loopback` in the
 server's `.env`, or all clients share one login and sign-up limit; see the server's README.
 
-Only sign-up, login, logout and the current organizer work there so far. Other calls fail with
-`NotImplementedError`, and there is no Google button. To add one, replace its `pending(...)` line in
+Calls the server does not have yet (game rosters) fail with `NotImplementedError`. To add one,
+replace its `pending(...)` line in
 `src/app/core/data/http-data-gateway.ts`:
 
 ```ts
