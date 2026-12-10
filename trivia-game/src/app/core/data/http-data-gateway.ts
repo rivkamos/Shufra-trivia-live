@@ -13,6 +13,7 @@ import {
   ImportParticipantsResult,
   Organizer,
   OrganizerGame,
+  ParticipantInput,
   ParticipantList,
   ParticipantListResult,
 } from '../domain/model';
@@ -108,23 +109,48 @@ export class HttpDataGateway extends DataGateway {
     return this.pending('getPlayableGame', 24);
   }
 
-  createParticipantList(): Promise<ParticipantListResult> {
-    return this.pending('createParticipantList', 25);
+  createParticipantList(name: string): Promise<ParticipantListResult> {
+    return this.send(this.http.post<ParticipantListResult>(this.listsUrl(), { name }));
   }
-  listParticipantLists(): Promise<ParticipantList[]> {
-    return this.pending('listParticipantLists', 25);
+
+  async listParticipantLists(): Promise<ParticipantList[]> {
+    try {
+      return await firstValueFrom(this.http.get<ParticipantList[]>(this.listsUrl()));
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && error.status === 401) return [];
+      throw error;
+    }
   }
-  addListParticipant(): Promise<ParticipantListResult> {
-    return this.pending('addListParticipant', 25);
+
+  addListParticipant(listId: string, input: ParticipantInput): Promise<ParticipantListResult> {
+    const url = this.listsUrl(listId, 'participants');
+    return this.send(this.http.post<ParticipantListResult>(url, input));
   }
-  updateListParticipant(): Promise<ParticipantListResult> {
-    return this.pending('updateListParticipant', 25);
+
+  updateListParticipant(
+    listId: string,
+    participantId: string,
+    input: ParticipantInput,
+  ): Promise<ParticipantListResult> {
+    const url = this.listsUrl(listId, 'participants', participantId);
+    return this.send(this.http.put<ParticipantListResult>(url, input));
   }
-  deleteListParticipant(): Promise<ParticipantListResult> {
-    return this.pending('deleteListParticipant', 25);
+
+  deleteListParticipant(listId: string, participantId: string): Promise<ParticipantListResult> {
+    const url = this.listsUrl(listId, 'participants', participantId);
+    return this.send(this.http.delete<ParticipantListResult>(url));
   }
-  importListParticipants(): Promise<ImportParticipantsResult> {
-    return this.pending('importListParticipants', 25);
+
+  importListParticipants(
+    listId: string,
+    entries: ParticipantInput[],
+  ): Promise<ImportParticipantsResult> {
+    const url = this.listsUrl(listId, 'import');
+    return this.send(this.http.post<ImportParticipantsResult>(url, { entries }));
+  }
+
+  private listsUrl(...path: string[]): string {
+    return [this.api, 'participant-lists', ...path.map(encodeURIComponent)].join('/');
   }
 
   attachListToGame(): Promise<GameRosterResult> {

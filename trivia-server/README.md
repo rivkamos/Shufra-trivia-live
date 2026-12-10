@@ -105,6 +105,18 @@ Refuse with `throw apiError(404, 'not-found')` (`core/api-error`). For a Socket.
 `sessionTokenFrom(cookieHeader)` to the `SESSIONS` store, and check the `Origin` header: the CSRF
 header does not cover WebSockets.
 
+## Participant lists
+
+Signed-in organizers only; another organizer's list answers 404 `not-found`.
+
+| Route | Body |
+| --- | --- |
+| `GET /api/participant-lists` | |
+| `POST /api/participant-lists` | `{ name }` |
+| `POST /api/participant-lists/:listId/participants` | `{ name, phone }` |
+| `PUT` or `DELETE /api/participant-lists/:listId/participants/:participantId` | `{ name, phone }` for `PUT` |
+| `POST /api/participant-lists/:listId/import` | `{ entries: [{ name, phone }] }`, up to 2mb |
+
 ## Database access and migrations
 
 Plain SQL over [`pg`](https://node-postgres.com), no ORM. Migrations are files named

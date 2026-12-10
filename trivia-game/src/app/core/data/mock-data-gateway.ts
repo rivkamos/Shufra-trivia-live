@@ -2,6 +2,7 @@ import { sameQuestion } from '../domain/question-bank';
 import { buildQuestion } from '../domain/question-validation';
 import { normalizePhone } from '../domain/phone-number';
 import { copyTitle } from '../domain/copy-title';
+import { checkParticipant } from '../domain/participant-input';
 import {
   AddQuestionResult,
   AuthResult,
@@ -424,17 +425,6 @@ function ensureQuestionIds(game: OrganizerGame): void {
     seen.add(unique.id!);
     return unique;
   });
-}
-
-/** Trims the name and normalizes the phone, or says why the input is not acceptable. */
-function checkParticipant(
-  input: ParticipantInput,
-): { ok: true; value: ParticipantInput } | { ok: false; error: 'name-required' | 'invalid-phone' } {
-  const name = input.name.trim();
-  if (!name) return { ok: false, error: 'name-required' };
-  const phone = normalizePhone(input.phone);
-  if (!phone) return { ok: false, error: 'invalid-phone' };
-  return { ok: true, value: { name, phone } };
 }
 
 function toPublicList(list: ParticipantList & { owner: string }): ParticipantList {
