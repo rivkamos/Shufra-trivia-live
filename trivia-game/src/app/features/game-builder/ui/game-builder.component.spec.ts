@@ -4,6 +4,8 @@ import { DataGateway } from '../../../core/data/data-gateway';
 import { MockDataGateway } from '../../../core/data/mock-data-gateway';
 import { MAX_IMAGE_BYTES } from '../../../core/domain/question-image';
 import { ImageDownscaler } from '../data/image-downscaler';
+import { MockQuestionGenerator } from '../data/mock-question-generator';
+import { QuestionGenerator } from '../domain/question-suggestions';
 import {
   GameBuilder,
   IMAGE_MESSAGES,
@@ -36,6 +38,7 @@ describe('Game builder screen', () => {
       providers: [
         provideRouter([]),
         { provide: ImageDownscaler, useClass: StubDownscaler },
+        { provide: QuestionGenerator, useClass: MockQuestionGenerator },
         { provide: DataGateway, useClass: MockDataGateway },
         { provide: ActivatedRoute, useValue: route },
       ],
@@ -150,6 +153,21 @@ describe('Game builder screen', () => {
     await new Promise((r) => setTimeout(r));
     fixture.detectChanges();
     expectOnlySubmit('participant error');
+  });
+
+  it('lists an approved suggestion among the game questions, with still one glowing button', async () => {
+    const { el, fixture, type } = await open();
+    const settle = async () => {
+      await new Promise((r) => setTimeout(r));
+      fixture.detectChanges();
+    };
+    type('input[name=topic]', 'חלל');
+    el.querySelector('app-question-suggestions form')!.dispatchEvent(new Event('submit'));
+    await settle();
+    expect(el.querySelectorAll('.glowbtn, .pillbtn').length).toBe(1);
+    el.querySelector<HTMLButtonElement>('[data-approve]')!.click();
+    await settle();
+    expect(el.querySelector('.questionlist')?.textContent).toContain('בנושא חלל');
   });
 
   describe('question image', () => {

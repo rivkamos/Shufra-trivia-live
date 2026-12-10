@@ -1,0 +1,9 @@
+.suggestcard { margin-top: 20px; }
+.suggestions { list-style: none; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.suggestions li { align-content: start; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); }
+.suggestions .answerrow input:not([type='checkbox']) { min-width: 0; }
+.answerrow.correct input:not([type='checkbox']) { border-color: var(--lime); }
+.suggestions input { min-width: 0; width: 100%; }
+.suggestions input[type='checkbox'] { width: 28px; }
+.smallbtn.approve { border-color: var(--lime); color: var(--lime); }
+@media (prefers-contrast: more) { .suggestions li { border-width: 2px; } }

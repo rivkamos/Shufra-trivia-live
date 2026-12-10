@@ -3,6 +3,8 @@ import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/route
 import { DataGateway } from '../../../core/data/data-gateway';
 import { MockDataGateway } from '../../../core/data/mock-data-gateway';
 import { ImageDownscaler } from '../data/image-downscaler';
+import { MockQuestionGenerator } from '../data/mock-question-generator';
+import { QuestionGenerator } from '../domain/question-suggestions';
 import { GameBuilder } from './game-builder.component';
 
 class StubDownscaler extends ImageDownscaler {
@@ -18,6 +20,7 @@ describe('Question bank in the game builder', () => {
       providers: [
         provideRouter([]),
         { provide: ImageDownscaler, useClass: StubDownscaler },
+        { provide: QuestionGenerator, useClass: MockQuestionGenerator },
         { provide: DataGateway, useClass: MockDataGateway },
         { provide: ActivatedRoute, useValue: route },
       ],

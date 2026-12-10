@@ -13,6 +13,7 @@ import {
   validateImageFile,
 } from '../../../core/domain/question-image';
 import { ImageDownscaler } from '../data/image-downscaler';
+import { QuestionSuggestions } from './question-suggestions.component';
 import {
   AnswerInput,
   GameRosterError,
@@ -60,7 +61,7 @@ const blankAnswers = (): AnswerInput[] =>
 /** Builder for one game: add questions with 2-4 answers, one correct, and a timer. */
 @Component({
   selector: 'app-game-builder',
-  imports: [RouterLink, QuestionBank],
+  imports: [RouterLink, QuestionBank, QuestionSuggestions],
   templateUrl: './game-builder.component.html',
   styleUrl: './game-builder.component.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -85,6 +86,7 @@ export class GameBuilder {
   protected readonly editingIndex = signal<number | undefined>(undefined);
   /** Index of the question awaiting delete confirmation. */
   protected readonly confirmingDelete = signal<number | undefined>(undefined);
+  protected readonly questionMessages = QUESTION_MESSAGES;
   protected readonly maxImageMb = MAX_IMAGE_BYTES / (1024 * 1024);
   protected readonly minSeconds = MIN_QUESTION_SECONDS;
   protected readonly maxSeconds = MAX_QUESTION_SECONDS;

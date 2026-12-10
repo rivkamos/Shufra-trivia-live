@@ -1,0 +1,42 @@
+<section class="card suggestcard" aria-labelledby="suggest-title">
+  <h2 id="suggest-title">הצעות שאלות לפי <span class="lime">נושא</span></h2>
+  <p class="muted">בשלב זה ההצעות הן שאלות לדוגמה. שום שאלה לא נשמרת לפני שאישרתם אותה.</p>
+  <form class="joinform" (submit)="$event.preventDefault(); ask()">
+    <label>נושא
+      <input name="topic" autocomplete="off" [maxLength]="maxTopic" [value]="topic()" (input)="topic.set(valueOf($event))" />
+    </label>
+    <p class="formerror" role="alert" data-topic-error>{{ topicError() }}</p>
+    <button class="smallbtn" type="submit" [disabled]="loading()">הצעת שאלות</button>
+  </form>
+  <p class="muted" role="status">{{ loading() ? 'מכינים הצעות…' : status() }}</p>
+
+  <ul class="suggestions">
+    @for (d of drafts(); track d.id) {
+      <li class="joinform" [attr.data-suggestion]="$index">
+        <label>נוסח השאלה
+          <input name="suggestion-text" [value]="d.text" (input)="edit(d.id, { text: valueOf($event) })" />
+        </label>
+        <fieldset class="answerset">
+          <legend class="muted">תשובות (2 עד 4), מסמנים את הנכונה</legend>
+          @for (a of d.answers; track $index) {
+            <div class="answerrow" [class.correct]="a.correct">
+              <input type="checkbox" [attr.aria-label]="'תשובה ' + ($index + 1) + ' נכונה'"
+                     [checked]="a.correct" (change)="editAnswer(d, $index, { correct: checkedOf($event) })" />
+              <input [attr.aria-label]="'תשובה ' + ($index + 1)" [placeholder]="'תשובה ' + ($index + 1)"
+                     [value]="a.text" (input)="editAnswer(d, $index, { text: valueOf($event) })" />
+            </div>
+          }
+        </fieldset>
+        <label>טיימר (שניות)
+          <input name="suggestion-seconds" type="number" dir="ltr" [min]="minSeconds" [max]="maxSeconds"
+                 [value]="d.seconds" (input)="edit(d.id, { seconds: +valueOf($event) })" />
+        </label>
+        <p class="formerror" role="alert">{{ d.error }}</p>
+        <div class="rowactions">
+          <button class="smallbtn approve" type="button" data-approve [disabled]="d.saving" (click)="approve(d.id)">אישור והוספה למשחק</button>
+          <button class="smallbtn danger" type="button" data-reject [disabled]="d.saving" (click)="reject(d.id)">דחייה</button>
+        </div>
+      </li>
+    }
+  </ul>
+</section>

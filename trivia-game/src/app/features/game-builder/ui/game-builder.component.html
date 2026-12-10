@@ -105,6 +105,8 @@
       </div>
     </section>
 
+    <app-question-suggestions [gameId]="g.id" [errorMessages]="questionMessages" (saved)="game.set($event)" />
+
     <app-question-bank #questionBank [gameId]="gameId" (imported)="game.set($event)" />
 
     <section class="card rostercard" aria-labelledby="roster-title">
