@@ -1,6 +1,7 @@
 import { sameQuestion } from '../domain/question-bank';
 import { buildQuestion } from '../domain/question-validation';
 import { normalizePhone } from '../domain/phone-number';
+import { copyTitle } from '../domain/copy-title';
 import {
   AddQuestionResult,
   AuthResult,
@@ -94,7 +95,7 @@ export class MockDataGateway extends DataGateway {
       id: crypto.randomUUID(),
       title,
       gameNumber,
-      roomCode: String(Math.floor(1000 + Math.random() * 9000)),
+      roomCode: this.newRoomCode(),
       questions: [],
       participants: [],
       owner: this.session.email,
@@ -105,6 +106,36 @@ export class MockDataGateway extends DataGateway {
 
   async listGames(): Promise<OrganizerGame[]> {
     return this.games.filter((g) => g.owner === this.session?.email).map(toPublic);
+  }
+
+  async duplicateGame(gameId: string): Promise<CreateGameResult> {
+    if (!this.session) return { ok: false, error: 'not-signed-in' };
+    const owner = this.session.email;
+    const mine = this.games.filter((g) => g.owner === owner);
+    const source = mine.find((g) => g.id === gameId);
+    if (!source) return { ok: false, error: 'not-found' };
+    const copy = {
+      id: crypto.randomUUID(),
+      title: copyTitle(
+        source.title,
+        mine.map((g) => g.title),
+      ),
+      gameNumber: source.gameNumber,
+      roomCode: this.newRoomCode(),
+      questions: structuredClone(source.questions),
+      participants: [],
+      owner,
+    };
+    this.games.push(copy);
+    return { ok: true, game: toPublic(copy) };
+  }
+
+  /** A 4-digit code no other game holds, so a phone never lands in the wrong room. */
+  private newRoomCode(): string {
+    let code: string;
+    do code = String(Math.floor(1000 + Math.random() * 9000));
+    while (this.games.some((g) => g.roomCode === code));
+    return code;
   }
 
   async addQuestion(gameId: string, input: QuestionInput): Promise<AddQuestionResult> {

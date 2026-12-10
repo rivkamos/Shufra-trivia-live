@@ -26,11 +26,14 @@
           <li>
             <a [routerLink]="['/organizer/games', g.id]"><b>{{ g.title }}</b></a>
             <span class="muted"> · <span dir="ltr">{{ g.gameNumber }}</span> · {{ g.questions.length }} שאלות</span>
+            <button class="linkbtn" type="button" data-duplicate [disabled]="duplicating()"
+                    [attr.aria-label]="'שכפול המשחק ' + g.title" (click)="duplicate(g.id)">שכפול</button>
           </li>
         } @empty {
           <li class="muted">עוד אין משחקים. צרו את הראשון.</li>
         }
       </ul>
+      <p class="formerror" role="alert" data-duplicate-error>{{ duplicateError() }}</p>
     </div>
   </section>
 

@@ -1,4 +1,6 @@
 .gamelist { list-style: none; padding: 0; display: grid; gap: 12px; }
 .gamelist a { color: var(--lime); }
 .linkbtn { background: none; border: 0; color: var(--lime); text-decoration: underline; font-size: 18px; padding: 8px; }
+.linkbtn:active { opacity: 0.6; }
+.linkbtn:disabled { opacity: 0.6; cursor: progress; }
 .glowbtn:disabled { opacity: 0.6; cursor: progress; }
