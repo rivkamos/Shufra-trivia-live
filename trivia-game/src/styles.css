@@ -39,6 +39,8 @@ button { cursor: pointer; }
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; }
 .card h2 { margin-bottom: 14px; }
+/* A long list (up to 250 participants) scrolls inside its card instead of stretching the screen. */
+.scrolllist { max-height: 45vh; overflow-y: auto; }
 .chip { display: inline-block; padding: 4px 12px; border-radius: 99px; font-size: 14px; margin: 3px; border: 1px solid var(--lime); color: var(--lime); }
 .rosterrow { display: flex; gap: 12px; align-items: center; padding: 6px 0; color: var(--muted); }
 .rosterrow.here { color: var(--text); }
