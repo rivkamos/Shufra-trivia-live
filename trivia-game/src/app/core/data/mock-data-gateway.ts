@@ -10,6 +10,7 @@ import {
   toPlayableGame,
 } from '../domain/game-rules';
 import { checkListName, checkParticipant, MAX_LIST_SIZE } from '../domain/participant-input';
+import { checkRosterAddition, checkRosterUpdate, newRosterEntries } from '../domain/roster-rules';
 import {
   AddQuestionResult,
   AuthResult,
@@ -308,10 +309,9 @@ export class MockDataGateway extends DataGateway {
     const game = this.games.find((g) => g.id === gameId && g.owner === this.session?.email);
     const list = this.lists.find((l) => l.id === listId && l.owner === this.session?.email);
     if (!game || !list) return { ok: false, error: 'not-found' };
-    for (const p of list.participants) {
-      if (!game.participants.some((q) => q.phone === p.phone))
-        game.participants.push({ name: p.name, phone: p.phone });
-    }
+    const entries = newRosterEntries(game.participants, list.participants);
+    if (!entries.ok) return entries;
+    game.participants.push(...entries.added);
     return { ok: true, game: toPublic(game) };
   }
 
@@ -319,10 +319,8 @@ export class MockDataGateway extends DataGateway {
     if (!this.session) return { ok: false, error: 'not-signed-in' };
     const game = this.games.find((g) => g.id === gameId && g.owner === this.session?.email);
     if (!game) return { ok: false, error: 'not-found' };
-    const checked = checkParticipant(input);
+    const checked = checkRosterAddition(game.participants, input);
     if (!checked.ok) return checked;
-    if (game.participants.some((p) => p.phone === checked.value.phone))
-      return { ok: false, error: 'duplicate-phone' };
     game.participants.push(checked.value);
     return { ok: true, game: toPublic(game) };
   }
@@ -367,13 +365,13 @@ export class MockDataGateway extends DataGateway {
   ): Promise<GameRosterResult> {
     if (!this.session) return { ok: false, error: 'not-signed-in' };
     const game = this.games.find((g) => g.id === gameId && g.owner === this.session?.email);
-    const person = game?.participants.find((p) => p.phone === normalizePhone(phone));
-    if (!game || !person) return { ok: false, error: 'not-found' };
-    const checked = checkParticipant(input);
+    if (!game) return { ok: false, error: 'not-found' };
+    const checked = checkRosterUpdate(game.participants, phone, input);
     if (!checked.ok) return checked;
-    if (game.participants.some((p) => p !== person && p.phone === checked.value.phone))
-      return { ok: false, error: 'duplicate-phone' };
-    Object.assign(person, checked.value);
+    Object.assign(
+      game.participants.find((p) => p.phone === checked.phone)!,
+      checked.value,
+    );
     return { ok: true, game: toPublic(game) };
   }
 

@@ -42,7 +42,10 @@ export class Organizer {
       (o) => this.email.set(o?.email ?? ''),
       () => this.serverError.set(SERVER_UNREACHABLE),
     );
-    this.gateway.listGames().then((games) => this.games.set(games));
+    this.gateway.listGames().then(
+      (games) => this.games.set(games),
+      () => this.serverError.set(SERVER_UNREACHABLE),
+    );
   }
 
   protected valueOf(event: Event): string {

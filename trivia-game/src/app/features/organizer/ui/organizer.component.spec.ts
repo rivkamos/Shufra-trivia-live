@@ -138,6 +138,12 @@ describe('Organizer screen when the server cannot be reached', () => {
     expect(message()).toContain(SERVER_UNREACHABLE);
   });
 
+  it('says so when it cannot load the games', async () => {
+    const { message } = await open({ listGames: offline });
+
+    expect(message()).toContain(SERVER_UNREACHABLE);
+  });
+
   it('says so, and stays on the page, when signing out fails', async () => {
     const navigate = vi.fn();
     const { el, settle, message } = await open({ logout: offline });

@@ -186,7 +186,8 @@ export type GameRosterError =
   | 'name-required'
   | 'name-too-long'
   | 'invalid-phone'
-  | 'duplicate-phone';
+  | 'duplicate-phone'
+  | 'roster-full';
 export type GameRosterResult =
   { ok: true; game: OrganizerGame } | { ok: false; error: GameRosterError };
 

@@ -1,3 +1,4 @@
+import { MAX_GAME_PARTICIPANTS } from '../../../core/domain/roster-rules';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DataGateway } from '../../../core/data/data-gateway';
@@ -57,6 +58,7 @@ export const ROSTER_MESSAGES: Record<GameRosterError, string> = {
   'name-too-long': 'השם ארוך מדי (עד 100 תווים).',
   'invalid-phone': 'מספר הטלפון אינו תקין.',
   'duplicate-phone': 'המספר כבר קיים ברשימת המשחק.',
+  'roster-full': `במשחק אפשר עד ${MAX_GAME_PARTICIPANTS} משתתפים. דבר לא נוסף.`,
 };
 
 const DEFAULT_SECONDS = 20;

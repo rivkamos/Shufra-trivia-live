@@ -2,6 +2,7 @@ import type {
   BankQuestion,
   NewGameInput,
   OrganizerGame,
+  Participant,
   Question,
 } from '../../../core/client-domain';
 
@@ -15,6 +16,12 @@ export interface NewStoredGame extends NewGameInput {
  * kept as it is; one without an id is added. Undefined changes nothing.
  */
 export type QuestionsChange = (questions: readonly Question[]) => readonly Question[] | undefined;
+
+export type RosterEdit =
+  | { readonly add: readonly Participant[] }
+  /** `phone` names the participant; `to` replaces their name and phone. */
+  | { readonly phone: string; readonly to: Participant }
+  | { readonly remove: string };
 
 export type CreateRefusal = 'too-many-games' | 'room-code-taken';
 
@@ -41,6 +48,17 @@ export interface GameRepository {
     gameId: string,
     change: QuestionsChange,
   ): Promise<OrganizerGame | undefined>;
+  /**
+   * Like changeQuestions, for the roster. `edit` sees the roster with the game locked; phones in
+   * the edit are normalized.
+   */
+  changeRoster(
+    ownerId: string,
+    gameId: string,
+    edit: (roster: readonly Participant[]) => RosterEdit | undefined,
+  ): Promise<OrganizerGame | undefined>;
+  /** The people of the owner's participant list, in its order; undefined when there is none. */
+  listParticipants(ownerId: string, listId: string): Promise<Participant[] | undefined>;
 }
 
 export interface QuestionBankRepository {

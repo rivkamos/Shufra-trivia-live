@@ -3,16 +3,23 @@ import {
   MAX_GAMES_PER_ORGANIZER,
   MAX_QUESTIONS_PER_GAME,
   buildNewGame,
+  checkRosterAddition,
+  checkRosterUpdate,
   copyTitle,
   newRoomCode,
+  newRosterEntries,
+  normalizePhone,
   pickRoomCode,
   toPlayableGame,
   type BankError,
   type BankQuestion,
   type Game,
   type GameError,
+  type GameRosterError,
   type NewGameInput,
   type OrganizerGame,
+  type Participant,
+  type ParticipantInput,
   type Question,
   type QuestionError,
   type QuestionInput,
@@ -22,6 +29,7 @@ import type {
   NewStoredGame,
   QuestionBankRepository,
   QuestionsChange,
+  RosterEdit,
 } from './game-repository';
 import { checkQuestion } from './question-input';
 
@@ -43,7 +51,7 @@ const withoutId = (question: Question): Question => {
 const hasIndex = (questions: readonly Question[], index: number): boolean =>
   Number.isInteger(index) && index >= 0 && index < questions.length;
 
-/** The organizer's games, questions and question bank. Semantics match the client's mock. */
+/** The organizer's games, questions, rosters and question bank. Semantics match the client's mock. */
 export class Games {
   constructor(
     private readonly games: GameRepository,
@@ -112,6 +120,45 @@ export class Games {
     });
   }
 
+  async attachList(
+    ownerId: string,
+    gameId: string,
+    listId: string,
+  ): Promise<GameOutcome<GameRosterError>> {
+    const list = await this.games.listParticipants(ownerId, listId);
+    if (!list) return notFound;
+    return this.changeRoster(ownerId, gameId, (roster) => {
+      const entries = newRosterEntries(roster, list);
+      return entries.ok ? { add: entries.added } : entries.error;
+    });
+  }
+
+  addParticipant(ownerId: string, gameId: string, input: ParticipantInput) {
+    return this.changeRoster(ownerId, gameId, (roster) => {
+      const checked = checkRosterAddition(roster, input);
+      return checked.ok ? { add: [checked.value] } : checked.error;
+    });
+  }
+
+  updateParticipant(
+    ownerId: string,
+    gameId: string,
+    currentPhone: string,
+    input: ParticipantInput,
+  ) {
+    return this.changeRoster(ownerId, gameId, (roster) => {
+      const checked = checkRosterUpdate(roster, currentPhone, input);
+      return checked.ok ? { phone: checked.phone, to: checked.value } : checked.error;
+    });
+  }
+
+  removeParticipant(ownerId: string, gameId: string, rawPhone: string) {
+    return this.changeRoster(ownerId, gameId, (roster) => {
+      const phone = normalizePhone(rawPhone);
+      return phone && roster.some((p) => p.phone === phone) ? { remove: phone } : 'not-found';
+    });
+  }
+
   listBank(ownerId: string): Promise<BankQuestion[]> {
     return this.bank.list(ownerId);
   }
@@ -154,6 +201,23 @@ export class Games {
       return undefined;
     };
     const game = await this.games.changeQuestions(ownerId, gameId, change);
+    if (!game) return notFound;
+    return refusal ? { ok: false, error: refusal } : { ok: true, game };
+  }
+
+  /** `decide` answers with the edit to make, or with why it refuses. */
+  private async changeRoster(
+    ownerId: string,
+    gameId: string,
+    decide: (roster: readonly Participant[]) => RosterEdit | GameRosterError,
+  ): Promise<GameOutcome<GameRosterError>> {
+    let refusal: GameRosterError | undefined;
+    const game = await this.games.changeRoster(ownerId, gameId, (roster) => {
+      const result = decide(roster);
+      if (typeof result !== 'string') return result;
+      refusal = result;
+      return undefined;
+    });
     if (!game) return notFound;
     return refusal ? { ok: false, error: refusal } : { ok: true, game };
   }

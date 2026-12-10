@@ -91,6 +91,29 @@ describe('Participant lists screen', () => {
     ]);
   });
 
+  it.each(['add', 'update'] as const)(
+    'says so and leaves the form usable when the %s request fails',
+    async (kind) => {
+      const { el, gateway, type, click, submit, addPerson, createList } = await open();
+      await createList('רשימה');
+      if (kind === 'add') {
+        vi.spyOn(gateway, 'addListParticipant').mockRejectedValue(new Error('500'));
+        await addPerson('דנה', '0501234567');
+      } else {
+        await addPerson('דנה', '0501234567');
+        vi.spyOn(gateway, 'updateListParticipant').mockRejectedValue(new Error('500'));
+        await click('[data-edit="0"]');
+        type('name', 'אחר');
+        await submit('form.personform');
+      }
+
+      expect(el.querySelector('.personform .formerror')?.textContent).toContain('השמירה נכשלה');
+      expect(el.querySelector<HTMLButtonElement>('.personform [type=submit]')!.disabled).toBe(
+        false,
+      );
+    },
+  );
+
   describe('import', () => {
     const FILE =
       'שם,טלפון\nדנה כהן,050-1234567\nיוסי,052-7654321\nדנה שוב,+972501234567\nנועה,123\nקיים,0586667788\n';

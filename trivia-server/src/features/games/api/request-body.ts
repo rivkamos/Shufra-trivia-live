@@ -1,4 +1,4 @@
-import type { NewGameInput, QuestionInput } from '../../../core/client-domain';
+import type { NewGameInput, ParticipantInput, QuestionInput } from '../../../core/client-domain';
 
 /*
  * Reads untrusted bodies into the client's input types. A field of the wrong type becomes a value
@@ -36,6 +36,14 @@ export function questionInput(body: unknown): QuestionInput {
     videoUrl: optionalText(videoUrl),
   };
 }
+
+export function participantInput(body: unknown): ParticipantInput {
+  const { name, phone } = fields(body);
+  return { name: text(name), phone: text(phone) };
+}
+
+/** A text field of the body; '' when it is missing or not text. */
+export const textField = (body: unknown, name: string): string => text(fields(body)[name]);
 
 export function direction(body: unknown): 'up' | 'down' | undefined {
   const value = fields(body)['direction'];

@@ -105,12 +105,9 @@ describe('HttpDataGateway', () => {
     await result;
   });
 
-  it('says clearly which calls are not built yet', async () => {
+  it('has no Google login, which the server does not offer', async () => {
     expect(gateway.supportsGoogleLogin).toBe(false);
     await expect(gateway.loginWithGoogle()).rejects.toThrow(NotImplementedError);
-    await expect(gateway.addGameParticipant('g', { name: 'a', phone: '1' })).rejects.toThrow(
-      'issue 26',
-    );
   });
 });
 
@@ -193,6 +190,48 @@ describe('HttpDataGateway: games and questions', () => {
       }
     },
   );
+
+  const PERSON = { name: 'דנה', phone: '050-1234567' };
+
+  it.each<[string, (g: DataGateway) => Promise<unknown>, string, string, unknown]>([
+    [
+      'attachListToGame',
+      (g) => g.attachListToGame('g1', 'l1'),
+      'POST',
+      '/api/games/g1/participants/from-list',
+      { listId: 'l1' },
+    ],
+    [
+      'addGameParticipant',
+      (g) => g.addGameParticipant('g1', PERSON),
+      'POST',
+      '/api/games/g1/participants',
+      PERSON,
+    ],
+    [
+      'updateGameParticipant',
+      (g) => g.updateGameParticipant('g1', '+972501111111', PERSON),
+      'PUT',
+      '/api/games/g1/participants',
+      { currentPhone: '+972501111111', ...PERSON },
+    ],
+    [
+      'removeGameParticipant',
+      (g) => g.removeGameParticipant('g1', '+972501111111'),
+      'POST',
+      '/api/games/g1/participants/remove',
+      { phone: '+972501111111' },
+    ],
+  ])('%s keeps phones out of the URL', async (_, call, method, url, body) => {
+    const result = call(gateway);
+
+    const request = server.expectOne(url);
+    expect(request.request.method).toBe(method);
+    expect(request.request.body).toEqual(body);
+    expect(request.request.headers.has(CSRF_HEADER)).toBe(true);
+    request.flush({ ok: false, error: 'roster-full' }, { status: 409, statusText: 'No' });
+    expect(await result).toEqual({ ok: false, error: 'roster-full' });
+  });
 
   const signedOut = { ok: false, error: 'not-signed-in' };
 

@@ -88,11 +88,17 @@ export class ParticipantLists {
     this.error.set('');
     const input = { name: this.name(), phone: this.phone() };
     const editing = this.editingId();
-    const result =
-      editing === undefined
-        ? await this.gateway.addListParticipant(listId, input)
-        : await this.gateway.updateListParticipant(listId, editing, input);
-    this.busy.set(false);
+    let result: ParticipantListResult;
+    try {
+      result =
+        editing === undefined
+          ? await this.gateway.addListParticipant(listId, input)
+          : await this.gateway.updateListParticipant(listId, editing, input);
+    } catch {
+      return this.error.set('השמירה נכשלה. בדקו את החיבור ונסו שוב.');
+    } finally {
+      this.busy.set(false);
+    }
     if (this.apply(result, this.error)) this.resetForm();
   }
 

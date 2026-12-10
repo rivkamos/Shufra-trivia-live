@@ -40,17 +40,9 @@ served from the same origin as the API.
 The proxy forwards each client's address (`"xfwd": true`). Set `TRUST_PROXY=loopback` in the
 server's `.env`, or all clients share one login and sign-up limit; see the server's README.
 
-Only sign-up, login, logout and the current organizer work there so far. Other calls fail with
-`NotImplementedError`, and there is no Google button. To add one, replace its `pending(...)` line in
-`src/app/core/data/http-data-gateway.ts`:
-
-```ts
-createGame(input: NewGameInput): Promise<CreateGameResult> {
-  return this.send(this.http.post<CreateGameResult>(`${this.api}/games`, input));
-}
-```
-
-`send` returns a 4xx `{ ok: false, error }` body as the result; the CSRF header is added for you.
+Every `DataGateway` call works there except `loginWithGoogle`: the server has no OAuth, so there is
+no Google button. In `src/app/core/data/http-data-gateway.ts`, `send` returns a 4xx
+`{ ok: false, error }` body as the result; the CSRF header is added for you.
 
 ## Code scaffolding
 

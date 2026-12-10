@@ -1,3 +1,4 @@
+import { MAX_GAME_PARTICIPANTS } from '../../../core/domain/roster-rules';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -46,6 +47,7 @@ const ROSTER_ERRORS: Record<GameRosterError, string> = {
   'name-too-long': 'השם ארוך מדי (עד 100 תווים).',
   'invalid-phone': 'מספר הטלפון אינו תקין.',
   'duplicate-phone': 'המספר כבר קיים ברשימת המשחק.',
+  'roster-full': `במשחק אפשר עד ${MAX_GAME_PARTICIPANTS} משתתפים.`,
 };
 const SHOWN_MESSAGE = 'השאלה כבר הוצגה, אי אפשר לשנות אותה.';
 const FAILED_MESSAGE = 'השינוי לא נשמר. נסו שוב.';

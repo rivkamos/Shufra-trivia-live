@@ -146,6 +146,22 @@ game (400 `too-many-questions`), 200 bank questions (400 `bank-full`), 100 chara
 title (400 `title-too-long`) and 300 in a question (400 `text-too-long`). A copy's title is shortened
 to fit. Room codes are shared by all organizers; 409 `no-free-room-code` when all 9,000 are held.
 
+## Game rosters
+
+Who may join a game by phone, shown as `participants` of the game. Session needed; each route
+answers with the whole game.
+
+| Route | Body |
+| --- | --- |
+| `POST /api/games/:gameId/participants/from-list` | `{ listId }`: copies the list as it is now |
+| `POST /api/games/:gameId/participants` | `{ name, phone }` |
+| `PUT /api/games/:gameId/participants` | `{ currentPhone, name, phone }` |
+| `POST /api/games/:gameId/participants/remove` | `{ phone }` |
+
+A phone is in a roster once; attaching keeps the entry that is there. A roster holds at most 250
+participants, the capacity of a game (409 `roster-full`); a list that does not fit is not attached
+at all. Phones travel in bodies only, never in URLs.
+
 ## Participant lists
 
 Signed-in organizers only; another organizer's list answers 404 `not-found`.

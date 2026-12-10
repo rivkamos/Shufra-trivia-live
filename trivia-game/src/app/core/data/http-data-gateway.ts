@@ -23,9 +23,8 @@ import { API_URL } from '../tokens';
 import { DataGateway } from './data-gateway';
 
 export class NotImplementedError extends Error {
-  constructor(method: keyof DataGateway, issue?: number) {
-    const when = issue ? ` (issue ${issue})` : '';
-    super(`${method} is not implemented against the server yet${when}`);
+  constructor(method: keyof DataGateway) {
+    super(`${method} is not available against the server`);
     this.name = 'NotImplementedError';
   }
 }
@@ -155,12 +154,8 @@ export class HttpDataGateway extends DataGateway {
     }
   }
 
-  private pending(method: keyof DataGateway, issue?: number): Promise<never> {
-    return Promise.reject(new NotImplementedError(method, issue));
-  }
-
   loginWithGoogle(): Promise<AuthResult> {
-    return this.pending('loginWithGoogle');
+    return Promise.reject(new NotImplementedError('loginWithGoogle'));
   }
 
   createParticipantList(name: string): Promise<ParticipantListResult> {
@@ -207,18 +202,29 @@ export class HttpDataGateway extends DataGateway {
     return [this.api, 'participant-lists', ...path.map(encodeURIComponent)].join('/');
   }
 
-  attachListToGame(): Promise<GameRosterResult> {
-    return this.pending('attachListToGame', 26);
-  }
-  addGameParticipant(): Promise<GameRosterResult> {
-    return this.pending('addGameParticipant', 26);
+  attachListToGame(gameId: string, listId: string): Promise<GameRosterResult> {
+    const url = `${this.gameUrl(gameId)}/participants/from-list`;
+    return this.send(this.http.post<GameRosterResult>(url, { listId }));
   }
 
-  // No ticket covers these yet.
-  updateGameParticipant(): Promise<GameRosterResult> {
-    return this.pending('updateGameParticipant');
+  addGameParticipant(gameId: string, input: ParticipantInput): Promise<GameRosterResult> {
+    const url = `${this.gameUrl(gameId)}/participants`;
+    return this.send(this.http.post<GameRosterResult>(url, input));
   }
-  removeGameParticipant(): Promise<GameRosterResult> {
-    return this.pending('removeGameParticipant');
+
+  // The phone goes in the body: URLs end up in access logs.
+  updateGameParticipant(
+    gameId: string,
+    phone: string,
+    input: ParticipantInput,
+  ): Promise<GameRosterResult> {
+    const url = `${this.gameUrl(gameId)}/participants`;
+    const body = { currentPhone: phone, ...input };
+    return this.send(this.http.put<GameRosterResult>(url, body));
+  }
+
+  removeGameParticipant(gameId: string, phone: string): Promise<GameRosterResult> {
+    const url = `${this.gameUrl(gameId)}/participants/remove`;
+    return this.send(this.http.post<GameRosterResult>(url, { phone }));
   }
 }

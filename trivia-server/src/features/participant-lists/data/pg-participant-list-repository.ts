@@ -1,9 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { ParticipantInput, ParticipantList } from '../../../core/client-domain';
 import { DATABASE, type Database, type Queryable } from '../../../core/database/database';
+import { sanitized } from '../../../core/database/sanitized';
 import type { ParticipantListRepository } from '../domain/participant-list-repository';
 
 const UNIQUE_VIOLATION = '23505';
+const WHAT = 'participant lists';
 
 /** One query for lists with their participants; `where` selects among the owner's lists ($1). */
 const selectLists = (where = ''): string => `
@@ -102,7 +104,7 @@ export class PgParticipantListRepository implements ParticipantListRepository {
     listId: string,
     work: (tx: Queryable) => Promise<T>,
   ): Promise<T | 0> {
-    return this.sanitized(() =>
+    return sanitized(WHAT, () =>
       this.database.transaction(async (tx) => {
         const [list] = await tx.query(
           `SELECT 1 FROM participant_lists WHERE id = $2 AND organizer_id = $1
@@ -115,21 +117,6 @@ export class PgParticipantListRepository implements ParticipantListRepository {
   }
 
   private query<Row extends object>(sql: string, params: unknown[]): Promise<Row[]> {
-    return this.sanitized(() => this.database.query<Row>(sql, params));
-  }
-
-  /**
-   * Postgres errors carry row values (names, phones), and unhandled errors are logged. Only the
-   * code leaves this class.
-   */
-  private async sanitized<T>(work: () => Promise<T>): Promise<T> {
-    try {
-      return await work();
-    } catch (error) {
-      const { code } = error as { code?: string };
-      throw Object.assign(new Error(`participant lists query failed (${code ?? 'no code'})`), {
-        code,
-      });
-    }
+    return sanitized(WHAT, () => this.database.query<Row>(sql, params));
   }
 }

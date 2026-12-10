@@ -1,11 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { OrganizerGame, Question } from '../../../core/client-domain';
+import type { OrganizerGame, Participant, Question } from '../../../core/client-domain';
 import { DATABASE, type Database, type Queryable } from '../../../core/database/database';
+import { sanitized } from '../../../core/database/sanitized';
 import type {
   CreateRefusal,
   GameRepository,
   NewStoredGame,
   QuestionsChange,
+  RosterEdit,
 } from '../domain/game-repository';
 import { lockOwner } from './owner-lock';
 import { isUuid } from './uuid';
@@ -56,8 +58,39 @@ async function withContent(db: Queryable, games: GameRow[]): Promise<OrganizerGa
   );
   const questions = new Map<string, Question[]>(games.map((game) => [game.id, []]));
   for (const row of rows) questions.get(row.gameId)!.push(toQuestion(row));
-  // The roster is not stored yet (issue 26).
-  return games.map((game) => ({ ...game, questions: questions.get(game.id)!, participants: [] }));
+  const people = await db.query<Participant & { gameId: string }>(
+    `SELECT game_id AS "gameId", name, phone
+     FROM game_participants WHERE game_id = ANY($1::uuid[]) ORDER BY position`,
+    [games.map((game) => game.id)],
+  );
+  const rosters = new Map<string, Participant[]>(games.map((game) => [game.id, []]));
+  for (const { gameId, name, phone } of people) rosters.get(gameId)!.push({ name, phone });
+  return games.map((game) => ({
+    ...game,
+    questions: questions.get(game.id)!,
+    participants: rosters.get(game.id)!,
+  }));
+}
+
+async function saveRosterEdit(db: Queryable, gameId: string, edit: RosterEdit): Promise<void> {
+  if ('add' in edit) {
+    await db.query(
+      `INSERT INTO game_participants (game_id, name, phone)
+       SELECT $1, e.name, e.phone
+       FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS e (name, phone, n) ORDER BY e.n`,
+      [gameId, edit.add.map((p) => p.name), edit.add.map((p) => p.phone)],
+    );
+  } else if ('remove' in edit) {
+    await db.query('DELETE FROM game_participants WHERE game_id = $1 AND phone = $2', [
+      gameId,
+      edit.remove,
+    ]);
+  } else {
+    await db.query(
+      'UPDATE game_participants SET name = $3, phone = $4 WHERE game_id = $1 AND phone = $2',
+      [gameId, edit.phone, edit.to.name, edit.to.phone],
+    );
+  }
 }
 
 async function insertQuestion(
@@ -181,5 +214,40 @@ export class PgGameRepository implements GameRepository {
       await saveQuestions(tx, gameId, game.questions, after);
       return (await withContent(tx, rows))[0];
     });
+  }
+
+  changeRoster(
+    ownerId: string,
+    gameId: string,
+    edit: (roster: readonly Participant[]) => RosterEdit | undefined,
+  ): Promise<OrganizerGame | undefined> {
+    if (!isUuid(gameId)) return Promise.resolve(undefined);
+    return sanitized('game roster', () =>
+      this.database.transaction(async (tx) => {
+        const rows = await tx.query<GameRow>(
+          `SELECT ${GAME_COLUMNS} FROM games WHERE id = $1 AND owner_id = $2 FOR UPDATE`,
+          [gameId, ownerId],
+        );
+        const [game] = await withContent(tx, rows);
+        if (!game) return undefined;
+        const change = edit(game.participants);
+        if (!change) return game;
+        await saveRosterEdit(tx, gameId, change);
+        return (await withContent(tx, rows))[0];
+      }),
+    );
+  }
+
+  async listParticipants(ownerId: string, listId: string): Promise<Participant[] | undefined> {
+    if (!isUuid(listId)) return undefined;
+    // One row without a person for an empty list, none for a list that is not the owner's.
+    const rows = await this.database.query<{ name: string | null; phone: string | null }>(
+      `SELECT p.name, p.phone
+       FROM participant_lists l LEFT JOIN list_participants p ON p.list_id = l.id
+       WHERE l.id = $1 AND l.organizer_id = $2 ORDER BY p.position`,
+      [listId, ownerId],
+    );
+    if (!rows.length) return undefined;
+    return rows.filter((row): row is Participant => row.phone !== null);
   }
 }

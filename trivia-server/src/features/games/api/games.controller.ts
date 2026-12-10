@@ -16,7 +16,15 @@ import { CurrentOrganizer } from '../../../core/auth/current-organizer.decorator
 import type { SignedInOrganizer } from '../../../core/auth/session-store';
 import { Games } from '../domain/games';
 import { accepted } from './refusal';
-import { bankIds, direction, newGameInput, questionIndex, questionInput } from './request-body';
+import {
+  bankIds,
+  direction,
+  newGameInput,
+  participantInput,
+  questionIndex,
+  questionInput,
+  textField,
+} from './request-body';
 
 @Controller('games')
 @UseGuards(AuthGuard)
@@ -107,5 +115,47 @@ export class GamesController {
     const ids = bankIds(body);
     if (!ids) throw apiError(404, 'not-found');
     return accepted(await this.games.importFromBank(id, gameId, ids));
+  }
+
+  @Post(':gameId/participants/from-list')
+  @HttpCode(200)
+  async attachList(
+    @CurrentOrganizer() { id }: SignedInOrganizer,
+    @Param('gameId') gameId: string,
+    @Body() body: unknown,
+  ) {
+    return accepted(await this.games.attachList(id, gameId, textField(body, 'listId')));
+  }
+
+  @Post(':gameId/participants')
+  async addParticipant(
+    @CurrentOrganizer() { id }: SignedInOrganizer,
+    @Param('gameId') gameId: string,
+    @Body() body: unknown,
+  ) {
+    return accepted(await this.games.addParticipant(id, gameId, participantInput(body)));
+  }
+
+  // The phone comes in the body, not the path: paths end up in access logs.
+  @Put(':gameId/participants')
+  async updateParticipant(
+    @CurrentOrganizer() { id }: SignedInOrganizer,
+    @Param('gameId') gameId: string,
+    @Body() body: unknown,
+  ) {
+    const current = textField(body, 'currentPhone');
+    return accepted(
+      await this.games.updateParticipant(id, gameId, current, participantInput(body)),
+    );
+  }
+
+  @Post(':gameId/participants/remove')
+  @HttpCode(200)
+  async removeParticipant(
+    @CurrentOrganizer() { id }: SignedInOrganizer,
+    @Param('gameId') gameId: string,
+    @Body() body: unknown,
+  ) {
+    return accepted(await this.games.removeParticipant(id, gameId, textField(body, 'phone')));
   }
 }

@@ -17,3 +17,4 @@ export * from '../../../trivia-game/src/app/core/domain/question-bank';
 export * from '../../../trivia-game/src/app/core/domain/question-image';
 export * from '../../../trivia-game/src/app/core/domain/question-validation';
 export * from '../../../trivia-game/src/app/core/domain/question-video';
+export * from '../../../trivia-game/src/app/core/domain/roster-rules';
