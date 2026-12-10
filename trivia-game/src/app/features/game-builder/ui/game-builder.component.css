@@ -8,7 +8,7 @@
 .rosterlist { list-style: none; padding: 0; display: grid; gap: 8px; align-content: start; }
 .rosterlist li { display: flex; gap: 12px; justify-content: space-between; }
 .questionlist { padding-inline-start: 22px; display: grid; gap: 10px; margin-bottom: 20px; }
-.pillbtn { display: inline-block; text-decoration: none; }
+a.smallbtn { display: inline-flex; align-items: center; text-decoration: none; }
 .linkbtn { color: var(--lime); font-size: 16px; }
 .questionlist li { display: grid; gap: 8px; padding: 10px; border: 2px solid transparent; border-radius: 12px; }
 .questionlist li.editing { border-color: var(--lime); }

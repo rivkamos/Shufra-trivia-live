@@ -2,8 +2,11 @@ import { TestBed } from '@angular/core/testing';
 import { ANSWER_CHANNEL } from '../../../core/tokens';
 import { createLinkedChannels } from '../../../core/testing/linked-answer-channels';
 import { MockDataGateway } from '../../../core/data/mock-data-gateway';
-import { GameCore } from '../../../core/domain/game-core';
+import { Clock, GameCore } from '../../../core/domain/game-core';
 import { Phone } from './phone.component';
+
+/** Time stands still, so an answer always earns the full speed bonus, however slow the run. */
+const frozenClock: Clock = { now: () => 0, setTimeout: () => () => undefined };
 
 describe('Phone screen: joining by phone number', () => {
   async function open(imageUrl?: string, namesakes: string[] = [], videos: string[] = []) {
@@ -38,7 +41,7 @@ describe('Phone screen: joining by phone number', () => {
     }
     const game = await gateway.getPlayableGame(created.game.id);
     const [hostEnd, phoneEnd] = createLinkedChannels();
-    const core = new GameCore(game!, hostEnd);
+    const core = new GameCore(game!, hostEnd, { clock: frozenClock });
     TestBed.configureTestingModule({
       providers: [{ provide: ANSWER_CHANNEL, useValue: phoneEnd }],
     });

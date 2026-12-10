@@ -117,6 +117,41 @@ describe('Game builder screen', () => {
     expect(el.querySelector<HTMLInputElement>('input[name=text]')!.value).toBe('');
   });
 
+  it('shows exactly one glowing primary button, the question submit, in every state', async () => {
+    const { el, fixture, type, tick, submit } = await open();
+    // Both classes carry the glow in styles.css, so both count as primary.
+    const expectOnlySubmit = (state: string) => {
+      const glowing = Array.from(el.querySelectorAll('.glowbtn, .pillbtn'));
+      expect(glowing, state).toEqual([el.querySelector('form button[type=submit]')]);
+    };
+    const click = async (selector: string) => {
+      el.querySelector<HTMLElement>(selector)!.click();
+      await new Promise((r) => setTimeout(r));
+      fixture.detectChanges();
+    };
+
+    expectOnlySubmit('empty game');
+    await submit();
+    expectOnlySubmit('question error');
+    type('input[name=text]', 'מהי בירת צרפת?');
+    type('input[name=answer0]', 'פריז');
+    type('input[name=answer1]', 'ליון');
+    tick('input[name=correct0]');
+    await submit();
+    expect(el.querySelector('[data-launch]'), 'game can be started').not.toBeNull();
+    expectOnlySubmit('game with a question');
+    await click('[data-edit="0"]');
+    expectOnlySubmit('editing a question');
+    await click('[data-delete="0"]');
+    expectOnlySubmit('delete confirmation');
+    await click('[data-attach-list]');
+    expectOnlySubmit('participants attached');
+    el.querySelector('[data-roster-form]')!.dispatchEvent(new Event('submit'));
+    await new Promise((r) => setTimeout(r));
+    fixture.detectChanges();
+    expectOnlySubmit('participant error');
+  });
+
   describe('question image', () => {
     async function pick(ctx: Awaited<ReturnType<typeof open>>, file: File) {
       const input = ctx.el.querySelector<HTMLInputElement>('input[type=file]')!;
