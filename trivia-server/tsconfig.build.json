@@ -1,0 +1,17 @@
+// CommonJS output (NestJS 12 is ESM; Node loads it through require(esm)). The client domain has
+// extensionless imports, which only CommonJS resolves at runtime. rootDir is the repository root so
+// that trivia-game's domain files are emitted next to the server's own.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": ["node"],
+    "noEmit": false,
+    "rootDir": "..",
+    "outDir": "dist",
+    "sourceMap": true
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/**/*.spec.ts"]
+}

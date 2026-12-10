@@ -1,0 +1,15 @@
+import 'reflect-metadata';
+import type { INestApplication, NestApplicationOptions } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { AppModule } from './app.module';
+import type { AppConfig } from './config/env';
+
+/** The application as production runs it, not yet listening. Tests use it too. */
+export async function createApp(
+  config: AppConfig,
+  options: NestApplicationOptions = {},
+): Promise<INestApplication> {
+  const app = await NestFactory.create(AppModule.forRoot(config), options);
+  app.enableShutdownHooks();
+  return app;
+}
